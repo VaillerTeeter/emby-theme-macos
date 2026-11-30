@@ -421,6 +421,12 @@
     renderHero();
   }
   function nextSlide() {
+    var L = state.views[state.cur];
+    if (!L || !L.items.length) return;
+    if (state.slide + 1 >= L.items.length && state.views.length > 1) {
+      switchLib((state.cur + 1) % state.views.length, false);
+      return;
+    }
     show(state.slide + 1);
   }
   function restart() {
