@@ -30,6 +30,8 @@ location = @@ENTRY_PATH@@ {
     proxy_buffering     on;
     proxy_buffer_size   64k;
     proxy_buffers       8 64k;
+    # proxy_busy_buffers_size must be >= max(proxy_buffer_size, one proxy_buffers).
+    proxy_busy_buffers_size 128k;
 
     sub_filter_once     off;
 @@SUB_FILTERS@@}
