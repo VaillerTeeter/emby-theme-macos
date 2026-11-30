@@ -165,11 +165,8 @@ detect_all() {
   CONF_ROOT="$(dirname "${SITES_DIR}")"
   COMPOSE_DIR="$(dirname "${CONF_ROOT}")"
 
-  if [[ -d ${CONF_ROOT}/snippets ]]; then
-    SNIPPETS_DIR="${CONF_ROOT}/snippets"
-  else
-    SNIPPETS_DIR="${CONF_ROOT}"
-  fi
+  # Snippets always live in <conf-root>/snippets; deploy_apply creates the dir.
+  SNIPPETS_DIR="${CONF_ROOT}/snippets"
   SNIPPET_FILE="${SNIPPETS_DIR}/theme-nginx.conf"
   ASSETS_HOST_ROOT="${CONF_ROOT}/theme"
 

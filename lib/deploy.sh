@@ -348,6 +348,7 @@ do_uninstall() {
   esac
 
   rm -f "${SNIPPET_FILE}" && ok 'snippet removed'
+  rmdir "${SNIPPETS_DIR}" 2> /dev/null || true
   rm -rf "${ASSETS_HOST_ROOT}" && ok 'assets removed'
 
   if ! nginx_test; then
