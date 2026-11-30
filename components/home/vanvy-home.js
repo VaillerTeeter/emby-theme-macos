@@ -33,7 +33,7 @@
   if (window.VanvyHome) return;
 
   var CFG = {
-    perLib: 8, // 每个媒体库取几条
+    perLib: 10, // 每个媒体库取几条
     slideMs: 6500, // 单片停留
     libMs: 0, // >0 时自动切库（毫秒），0=关闭
     theme: 'aurora', // 配色预设 key（由部署脚本写入 config.js，用户安装时选）
@@ -227,6 +227,8 @@
             overview: (it.Overview || '').replace(/\s+/g, ' ').slice(0, 220),
             runtime: it.RunTimeTicks ? Math.round(it.RunTimeTicks / 600000000) : 0,
             fav: !!(it.UserData && it.UserData.IsFavorite),
+            raw: it,
+            serverId: it.ServerId || '',
             backdrop: api.getImageUrl(it.Id, { type: 'Backdrop', maxWidth: CFG.imageMaxW }),
             poster: api.getImageUrl(it.Id, { type: 'Primary', maxWidth: 420 }),
           };
@@ -327,7 +329,7 @@
       '<div class="vh-cta">' +
       '<div class="vh-btn play" data-act="play">▶&nbsp; 立即播放</div>' +
       '<div class="vh-btn ghost" data-act="fav">' +
-      (it.fav ? '♥&nbsp; 已收藏' : '♥&nbsp; 收藏') +
+      (it.fav ? '♥&nbsp; 已收藏' : '♡&nbsp; 收藏') +
       '</div>' +
       '<div class="vh-btn ghost" data-act="detail">ⓘ&nbsp; 详情</div>' +
       '</div>';
@@ -337,6 +339,7 @@
       b.onclick = function () {
         nativeAction(b.dataset.act, it, b);
       };
+      attachPrefetch(b, it);
     });
 
     var dots = $('#vh-dots', r);
@@ -378,13 +381,62 @@
     });
   }
 
+  // 详情按钮：hover/pointerdown 预取完整 item，减少详情页等待
+  function attachPrefetch(b, it) {
+    if (b.dataset.act !== 'detail') return;
+    var run = function () {
+      try {
+        if (window.ApiClient && ApiClient.getItem) {
+          var p = ApiClient.getItem(it.id);
+          if (p && typeof p.catch === 'function') p.catch(function () {});
+        }
+      } catch (e) {}
+    };
+    b.addEventListener('mouseenter', run);
+    b.addEventListener('pointerdown', run);
+  }
+
+  function goDetailFallback(id, srv) {
+    if (typeof window.require === 'function') {
+      try {
+        window
+          .require(['appRouter'])
+          .then(function (resolved) {
+            var router = resolved && (resolved[0] || resolved);
+            if (router && typeof router.showItem === 'function') {
+              router.showItem(id);
+              return;
+            }
+            location.hash = '#!/item?id=' + id + (srv ? '&serverId=' + srv : '');
+          })
+          .catch(function () {
+            location.hash = '#!/item?id=' + id + (srv ? '&serverId=' + srv : '');
+          });
+        return;
+      } catch (e) {}
+    }
+    location.hash = '#!/item?id=' + id + (srv ? '&serverId=' + srv : '');
+  }
+
+  function goDetail(it) {
+    var id = it && it.id;
+    if (!id) return;
+    var srv =
+      (it && it.serverId) || (window.ApiClient && ApiClient.serverId && ApiClient.serverId()) || '';
+    if (window.Emby && Emby.Page && typeof Emby.Page.showItem === 'function') {
+      try {
+        Emby.Page.showItem(id, srv);
+        return;
+      } catch (e) {}
+    }
+    goDetailFallback(id, srv);
+  }
+
   // 调用 Emby 原生：详情页 / 播放器（保证功能完全保留）
   function nativeAction(act, it, b) {
     try {
       if (act === 'detail') {
-        var srv = (window.ApiClient && ApiClient.serverId && ApiClient.serverId()) || '';
-        if (window.Emby && Emby.Page && Emby.Page.showItem) Emby.Page.showItem(it.id, srv);
-        else location.hash = '!/item?id=' + it.id + (srv ? '&serverId=' + srv : '');
+        goDetail(it);
         return;
       }
       if (act === 'play') {
@@ -397,7 +449,7 @@
         if (window.ApiClient) window.ApiClient.updateFavorite(it.id, nf);
         it.fav = nf;
         if (b) {
-          b.innerHTML = nf ? '♥&nbsp; 已收藏' : '♥&nbsp; 收藏';
+          b.innerHTML = nf ? '♥&nbsp; 已收藏' : '♡&nbsp; 收藏';
           b.classList.toggle('on', nf);
         }
       }

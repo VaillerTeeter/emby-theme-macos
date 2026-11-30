@@ -92,6 +92,10 @@
 .vanvy-home .vh-btn.play:hover { transform: translateY(-2px); box-shadow: 0 12px 34px rgba(255,255,255,.22); }
 .vanvy-home .vh-btn.ghost { background: rgba(255,255,255,.11); color: #fff; border-color: rgba(255,255,255,.2); backdrop-filter: blur(8px); }
 .vanvy-home .vh-btn.ghost:hover { background: rgba(255,255,255,.19); }
+.vanvy-home .vh-btn[data-act="fav"].on {
+  color: #ff6b9d;
+  border-color: rgba(255, 107, 157, 0.5);
+}
 
 /* 控制件 */
 .vanvy-home .vh-thumbs { position: absolute; right: var(--vh-pad); bottom: clamp(26px,5vh,54px); z-index: 6; display: flex; gap: 10px; }

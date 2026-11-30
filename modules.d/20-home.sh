@@ -3,7 +3,7 @@
 # =============================================================================
 #  20-home.sh - full-screen home carousel for the Emby web entry page
 #
-#  Fixed configuration: graphite theme, 8 items per library, 6.5s per slide.
+#  Fixed configuration: graphite theme, 10 items per library, 6.5s per slide.
 #  To customize, edit this module or the vendored vanvy-home.js.
 # =============================================================================
 
