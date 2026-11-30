@@ -11,15 +11,21 @@ trim_trailing_whitespace = true
 [*.md]
 trim_trailing_whitespace = false
 
-# Rust: rustfmt defaults to 4-space indentation
-[*.rs]
+# Shell scripts
+[*.sh]
+indent_size = 2
+
+# nginx configs and the snippet template
+[*.conf]
 indent_size = 4
 
-# PowerShell: PS 5.1 requires UTF-8 BOM + CRLF; set here so VS Code saves correctly
-# without needing the manual python re-encoding step after every edit
-[*.ps1]
-charset = utf-8-bom
-end_of_line = crlf
+# Template files (nginx snippet)
+[*.tmpl]
+indent_size = 4
+
+# YAML (GitHub Actions, lint configs)
+[*.{yml,yaml}]
+indent_size = 2
 
 # GPL v3 standard legal text — indentation is part of the original document
 [LICENSE]

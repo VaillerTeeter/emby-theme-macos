@@ -1,6 +1,14 @@
-# ===== Node.js =====
-# 依赖目录
-node_modules/
-# Vite 打包产物
-dist/
+# Local environment overrides
+*.env
+!*.env.example
+
+# Deployment backups and temp files (created next to the nginx conf)
+*.bak-ves.*
+*.ves-tmp.*
+
+# Logs
+*.log
+
+# macOS
+.DS_Store
 

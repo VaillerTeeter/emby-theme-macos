@@ -15,15 +15,8 @@
 
 ```bash
 # 1. Fork 本仓库到你的账号，然后克隆
-git clone git@github.com:<your-username>/Example-of-Github-Repo.git
-cd Example-of-Github-Repo
-
-# 2. 配置 GitHub Token
-cp .env.example .env
-# 编辑 .env，填入你的 GH_TOKEN
-
-# 3. 加载 Token
-export GH_TOKEN="$(grep "^GH_TOKEN=" .env | cut -d= -f2- | tr -d '\r')"
+git clone git@github.com:<your-username>/emby-theme-macos.git
+cd emby-theme-macos
 ```
 
 ---
@@ -46,7 +39,7 @@ git commit -m "feat: describe your change"
 git push origin feat/your-feature-name
 
 # 4. 创建 PR（需先写 body 文件，等待确认后再执行）
-# 参考 .github/instructions/git-workflow.instructions.md 中的 PR Workflow 规范
+# 参考 .clinerules/git-workflow.md 中的 PR Workflow 规范
 # a. 将 PR body 写入 tmp/pr-<number>-body.md（按 .github/PULL_REQUEST_TEMPLATE.md 填写）
 # b. 确认内容后执行：
 gh pr create --title "标题" --body-file tmp/pr-<number>-body.md --base master
@@ -68,7 +61,7 @@ gh pr create --title "标题" --body-file tmp/pr-<number>-body.md --base master
 | `style:` | 代码格式调整（不影响逻辑） |
 | `test:` | 添加或修改测试 |
 
-示例：`feat: add Python example code`
+示例：`feat: add loading module installer`
 
 ---
 

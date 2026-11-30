@@ -1,33 +1,18 @@
-# Dependencies & build output
-node_modules/
-dist/
-src-tauri/target/
-
-# Tauri generated / schema files (machine-generated, not hand-authored)
-src-tauri/gen/
-
-# Lock files & logs
-*.lock
-*.log
-
-# Binary & media assets (no semantic value for code context)
+# Binary images (logos / player icons / doc screenshots)
 *.png
-*.ico
-*.icns
-*.gif
+*.jpg
+*.jpeg
 *.webp
-*.svg
-*.mp4
-*.ttf
-*.otf
-*.woff
-*.woff2
+*.ico
 
-# Rust compiler artifacts
-*.d
-*.exp
-*.pdb
+# Private config (domain / backend URLs / API keys)
+*.env
+!*.env.example
 
-# IDE & OS noise
+# Deployment backups / temp files (created next to the nginx conf)
+*.bak-ves.*
+*.ves-tmp.*
+
+# macOS noise
 .DS_Store
-Thumbs.db
+
