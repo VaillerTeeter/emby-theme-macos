@@ -94,7 +94,8 @@ cleanup() {
 }
 
 pause_return() {
-  printf '\n按回车返回菜单:'
+  _msg="${1:-按回车返回菜单}"
+  printf '\n%s:' "${_msg}"
   IFS= read -r _dummy || true
 }
 
@@ -1085,6 +1086,7 @@ build_snippet() {
     printf '    proxy_buffer_size   64k;\n'
     printf '    proxy_buffers       8 64k;\n'
     printf '    proxy_busy_buffers_size 128k;\n'
+    printf '    proxy_temp_file_write_size 128k;\n'
     printf '\n'
     printf '    sub_filter_once     off;\n'
     snippet_sub_filters
@@ -2028,7 +2030,7 @@ action_install() {
     if [ -z "${INPUT}" ]; then
       if [ -z "${SELECTED}" ]; then
         printf '\n请至少选择一个模块。\n'
-        pause_return
+        pause_return '按回车继续'
         continue
       fi
       break
@@ -2042,7 +2044,7 @@ action_install() {
       fi
       if ! module_available "${_id}"; then
         printf '\n模块 %s 尚未实现。\n' "${_id}"
-        pause_return
+        pause_return '按回车继续'
         continue
       fi
       module_toggle "${_id}"
