@@ -60,6 +60,7 @@
     paused: false,
     mounted: false,
     root: null,
+    wrap: null,
     layers: [],
     anchorSel: '',
     lastError: '',
@@ -70,15 +71,41 @@
   var debounce = null;
   var warned = false;
 
-  /* ?ves=debug (or localStorage.ves_debug = '1') renders a small live panel. */
-  var DEBUG = false;
+  /* Diagnostics: the panel shows for 12s on every load (temporary), stays
+     forever with ?ves=debug, and never shows with ?ves=nodebug. */
+  var DEBUG = 'auto';
   var dbgEl = null;
   var dbgTimer = null;
 
   try {
-    DEBUG = /[?&]ves=debug(?:&|#|$)/.test(location.search) ||
-      (window.localStorage && localStorage.getItem('ves_debug') === '1');
+    if (/[?&]ves=nodebug(?:&|#|$)/.test(location.search)) {
+      DEBUG = false;
+    } else if (/[?&]ves=debug(?:&|#|$)/.test(location.search) ||
+      (window.localStorage && localStorage.getItem('ves_debug') === '1')) {
+      DEBUG = true;
+    }
   } catch (e) {}
+
+  function cssState() {
+    try {
+      for (var i = 0; i < document.styleSheets.length; i++) {
+        var ss = document.styleSheets[i];
+        if (!ss.href || !/home\/home\.css/.test(ss.href)) {
+          continue;
+        }
+        var rules = ss.cssRules;
+        for (var j = 0; j < rules.length; j++) {
+          if (rules[j].selectorText === '#ves-home') {
+            return 'ok(' + rules.length + ')';
+          }
+        }
+        return 'loaded, no #ves-home rule';
+      }
+    } catch (e) {
+      return 'err ' + (e && e.name);
+    }
+    return 'missing';
+  }
 
   function ensureDebug() {
     if (!DEBUG || dbgEl || !document.body) {
@@ -86,13 +113,25 @@
     }
     dbgEl = document.createElement('div');
     dbgEl.id = 'ves-debug';
-    dbgEl.style.cssText = 'position:fixed;left:8px;bottom:8px;z-index:2147482999;' +
-      'max-width:48vw;padding:8px 10px;border-radius:8px;background:rgba(0,0,0,.85);' +
-      'color:#8f8;font:11px/1.55 ui-monospace,Menlo,Consolas,monospace;' +
+    dbgEl.style.cssText = 'position:fixed;top:8px;left:8px;z-index:2147482999;' +
+      'max-width:72vw;padding:10px 12px;border-radius:10px;background:rgba(0,0,0,.88);' +
+      'border:1px solid #2ecc71;color:#8f8;font:13px/1.6 ui-monospace,Menlo,Consolas,monospace;' +
       'white-space:pre-wrap;pointer-events:none';
     document.body.appendChild(dbgEl);
     dbgTimer = setInterval(updateDebug, 500);
     updateDebug();
+    if (DEBUG === 'auto') {
+      setTimeout(function () {
+        if (dbgTimer) {
+          clearInterval(dbgTimer);
+          dbgTimer = null;
+        }
+        if (dbgEl && dbgEl.parentNode) {
+          dbgEl.parentNode.removeChild(dbgEl);
+        }
+        dbgEl = null;
+      }, 20000);
+    }
   }
 
   function updateDebug() {
@@ -100,18 +139,26 @@
       return;
     }
     var root = state.root;
-    var lines = ['[ves] home debug'];
+    var lines = ['轮播自检 (ves home)'];
     lines.push('anchor : ' + (state.anchorSel || '-'));
     lines.push('node   : ' + (root ? (root.isConnected ? 'connected' : 'detached') : 'none'));
     if (root) {
-      lines.push('height : ' + root.offsetHeight + 'px (css ' +
-        getComputedStyle(root).height + ')');
-      lines.push('parent : ' + (root.parentNode ? String(root.parentNode.className) : '-'));
-      lines.push('siblings: ' + (root.parentNode ?
-        (root.parentNode.children.length - 1) : 0));
+      var box = root.getBoundingClientRect();
+      var cs = getComputedStyle(root);
+      lines.push('rect   : top ' + Math.round(box.top) + '  h ' + Math.round(box.height) +
+        '  w ' + Math.round(box.width));
+      lines.push('style  : h=' + cs.height + ' disp=' + cs.display + ' pos=' + cs.position +
+        ' ovf=' + cs.overflow);
+      lines.push('parent : ' + (state.wrap && state.wrap.parentNode ?
+        String(state.wrap.parentNode.className) : '-'));
+      lines.push('siblings: ' + (state.wrap && state.wrap.parentNode ?
+        (state.wrap.parentNode.children.length - 1) : 0));
     }
+    lines.push('sheet  : ' + cssState());
     lines.push('views  : ' + state.views.length + '   items: ' + state.items.length +
       '   idx: ' + state.itemIndex);
+    lines.push('item   : ' + (state.items[state.itemIndex] ?
+      state.items[state.itemIndex].Name : '-'));
     lines.push('api    : ' + (window.ApiClient ? 'ok' : 'missing') +
       (state.lastError ? '   err: ' + state.lastError : ''));
     if (state.lastLog) {
@@ -549,8 +596,15 @@
     var root = document.createElement('section');
     root.id = 'ves-home';
     root.innerHTML = SKELETON;
-    anchor.el.insertBefore(root, anchor.el.firstChild);
 
+    /* A plain block wrapper keeps the hero full width even when Emby's tab
+       content happens to be a row flex container. */
+    var wrap = document.createElement('div');
+    wrap.className = 'vh-wrap';
+    wrap.appendChild(root);
+    anchor.el.insertBefore(wrap, anchor.el.firstChild);
+
+    state.wrap = wrap;
     state.root = root;
     state.mounted = true;
     state.anchorSel = anchor.sel;
@@ -568,13 +622,16 @@
 
   function unmount() {
     stopTimer();
-    if (state.mounted && state.root && state.root.parentNode) {
+    if (state.mounted && state.wrap && state.wrap.parentNode) {
+      state.wrap.parentNode.removeChild(state.wrap);
+    } else if (state.mounted && state.root && state.root.parentNode) {
       state.root.parentNode.removeChild(state.root);
     }
     if (state.mounted) {
       document.removeEventListener('keydown', onKey, false);
       log('unmounted');
     }
+    state.wrap = null;
     state.root = null;
     state.mounted = false;
     state.items = [];
@@ -600,7 +657,7 @@
       }
       return;
     }
-    if (state.mounted && state.root && state.root.parentNode) {
+    if (state.mounted && state.wrap && state.wrap.parentNode) {
       return;
     }
     if (state.mounted) {

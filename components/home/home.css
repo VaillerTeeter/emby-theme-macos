@@ -3,12 +3,21 @@
    Everything is scoped under #ves-home so Emby's own styles stay untouched.
    ========================================================================== */
 
+/* Full width block wrapper: survives row-flex parents in Emby's tab content. */
+.vh-wrap {
+  display: block;
+  flex: 0 0 auto;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
 #ves-home {
   --vh-radius: 14px;
   --vh-text: #f5f7fa;
   position: relative;
   flex: 0 0 auto;
-  width: auto;
+  width: calc(100% - 24px);
   height: 62vh;
   min-height: 360px;
   margin: 6px 12px 22px;
