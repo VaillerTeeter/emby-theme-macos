@@ -1,6 +1,7 @@
 /* =============================================================================
    ves loading screen — vanilla JS, no dependencies, no network requests.
-   Shows a full-page overlay until the Emby shell appears, then fades out.
+   It covers Emby's own boot animation and only fades out once real content
+   (home grid, login form, detail page ...) has been rendered.
    Kill switch: open the page with ?ves=off, or set localStorage.ves_off = '1'.
    ========================================================================== */
 (function () {
@@ -17,20 +18,30 @@
     }
   } catch (e) {}
 
-  var MIN_MS = typeof CFG.minMs === 'number' ? CFG.minMs : 420;
+  var MIN_MS = typeof CFG.minMs === 'number' ? CFG.minMs : 800;
   var MAX_MS = typeof CFG.maxMs === 'number' ? CFG.maxMs : 8000;
-  var SOFT_MS = typeof CFG.softMs === 'number' ? CFG.softMs : 3000;
+  var SOFT_MS = typeof CFG.softMs === 'number' ? CFG.softMs : 2500;
 
+  /* Something usable has been rendered: the boot is really over. */
+  var CONTENT = [
+    '.itemsContainer',
+    '.homeSectionsContainer',
+    '.loginPage',
+    '#loginPage',
+    '.detailPageWrapperContainer',
+    '.settingsContainer',
+    '.videoPlayerContainer',
+    '.cardBox',
+    '.cardScalable',
+    'input[name="username"]'
+  ];
+
+  /* The app shell exists long before the content does. */
   var SHELL = [
     '#reactRoot',
     '.skinHeader',
     '.mainAnimatedPages',
-    '.dialogContainer',
     '.headerTabs',
-    '.itemsContainer',
-    '.loginPage',
-    '#loginPage',
-    '.pageContainer',
     '[data-role="page"]'
   ];
 
@@ -48,8 +59,8 @@
 
   var root = null;
   var startedAt = 0;
+  var shellAt = 0;
   var finished = false;
-  var observer = null;
   var pollTimer = null;
   var maxTimer = null;
 
@@ -57,33 +68,26 @@
     return Date.now ? Date.now() : new Date().getTime();
   }
 
-  function shellReady() {
-    for (var i = 0; i < SHELL.length; i++) {
-      if (document.querySelector(SHELL[i])) {
-        return true;
-      }
+  function matches(list) {
+    for (var i = 0; i < list.length; i++) {
+      try {
+        if (document.querySelector(list[i])) {
+          return true;
+        }
+      } catch (e) {}
     }
     return false;
   }
 
-  function hasForeignContent() {
-    var body = document.body;
-    if (!body) {
-      return false;
-    }
-    for (var i = 0; i < body.children.length; i++) {
-      if (body.children[i] !== root) {
-        return true;
-      }
-    }
-    return false;
+  function contentReady() {
+    return matches(CONTENT);
+  }
+
+  function shellReady() {
+    return matches(SHELL);
   }
 
   function stopTimers() {
-    if (observer) {
-      observer.disconnect();
-      observer = null;
-    }
     if (pollTimer) {
       clearInterval(pollTimer);
       pollTimer = null;
@@ -137,26 +141,18 @@
     document.body.appendChild(root);
     document.documentElement.className += ' ves-loading';
 
-    if (window.MutationObserver) {
-      observer = new MutationObserver(function () {
-        if (shellReady()) {
-          hide();
-        }
-      });
-      observer.observe(document.body, { childList: true, subtree: true });
-    }
-
     pollTimer = setInterval(function () {
-      if (shellReady()) {
+      if (contentReady()) {
+        hide();
+        return;
+      }
+      if (!shellAt && shellReady()) {
+        shellAt = now();
+      }
+      if (shellAt && now() - shellAt >= SOFT_MS) {
         hide();
       }
-    }, 120);
-
-    setTimeout(function () {
-      if (!finished && now() - startedAt >= SOFT_MS && hasForeignContent()) {
-        hide();
-      }
-    }, SOFT_MS + 50);
+    }, 100);
 
     maxTimer = setTimeout(hide, MAX_MS);
   }
