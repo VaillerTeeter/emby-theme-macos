@@ -268,9 +268,13 @@ RUNNER=''          # native | docker
 NGX_CONTAINER=''
 CONF_IN_NGINX=''   # path as seen by nginx (container path when docker)
 
+NGINX_BIN=''
+
 nginx_test_text() {
   if [ "${RUNNER}" = 'docker' ]; then
     printf 'docker exec %s nginx -t' "${NGX_CONTAINER}"
+  elif [ -n "${NGINX_BIN}" ]; then
+    printf '%s -t' "${NGINX_BIN}"
   else
     printf 'nginx -t'
   fi
@@ -281,6 +285,8 @@ nginx_reload_text() {
     printf 'docker exec %s nginx -s reload' "${NGX_CONTAINER}"
   elif have systemctl && systemctl is-active --quiet nginx 2>/dev/null; then
     printf 'systemctl reload nginx'
+  elif [ -n "${NGINX_BIN}" ]; then
+    printf '%s -s reload' "${NGINX_BIN}"
   else
     printf 'nginx -s reload'
   fi
@@ -289,9 +295,13 @@ nginx_reload_text() {
 run_nginx_test() {
   if [ "${RUNNER}" = 'docker' ]; then
     docker exec "${NGX_CONTAINER}" nginx -t >"${WORKDIR}/nginx-t.log" 2>&1
-  else
-    nginx -t >"${WORKDIR}/nginx-t.log" 2>&1
+    return $?
   fi
+  if [ -z "${NGINX_BIN}" ]; then
+    printf 'nginx: executable not found on this host\n' >"${WORKDIR}/nginx-t.log" 2>&1
+    return 1
+  fi
+  "${NGINX_BIN}" -t >"${WORKDIR}/nginx-t.log" 2>&1
 }
 
 run_nginx_reload() {
@@ -303,18 +313,99 @@ run_nginx_reload() {
     systemctl reload nginx >"${WORKDIR}/nginx-reload.log" 2>&1
     return $?
   fi
-  nginx -s reload >"${WORKDIR}/nginx-reload.log" 2>&1
-}
-
-nginx_error_tail() {
-  if [ -f "${WORKDIR}/nginx-t.log" ]; then
-    grep -v 'syntax is ok' "${WORKDIR}/nginx-t.log" 2>/dev/null | tail -n 3
+  if [ -z "${NGINX_BIN}" ]; then
+    printf 'nginx: executable not found on this host\n' >"${WORKDIR}/nginx-reload.log" 2>&1
+    return 1
   fi
+  "${NGINX_BIN}" -s reload >"${WORKDIR}/nginx-reload.log" 2>&1
 }
 
-list_nginx_containers() {
+# Absolute path of a host nginx binary. Container processes must not count:
+# their argv path only exists inside the container image.
+resolve_nginx_bin() {
+  NGINX_BIN=''
+  if have nginx; then
+    NGINX_BIN=$(command -v nginx 2>/dev/null)
+    if [ -n "${NGINX_BIN}" ]; then
+      return 0
+    fi
+  fi
+  _ps=$(ps -eo args= 2>/dev/null | grep 'nginx: master process' | grep -v grep | head -n 5)
+  if [ -n "${_ps}" ]; then
+    while IFS= read -r _line; do
+      _cand=${_line##*master process }
+      _cand=${_cand%% *}
+      case "${_cand}" in
+        /*)
+          if [ -x "${_cand}" ]; then
+            NGINX_BIN="${_cand}"
+            return 0
+          fi
+          ;;
+      esac
+    done <<EOF
+${_ps}
+EOF
+  fi
+  for _c in /usr/sbin/nginx /usr/local/sbin/nginx /usr/local/nginx/sbin/nginx \
+    /opt/nginx/sbin/nginx /usr/bin/nginx /snap/bin/nginx; do
+    if [ -x "${_c}" ]; then
+      NGINX_BIN="${_c}"
+      return 0
+    fi
+  done
+  return 1
+}
+
+# Containers that look like nginx: image name match, or a published :443.
+nginx_containers() {
   have docker || return 1
-  docker ps --format '{{.Names}}|{{.Image}}|{{.Ports}}' 2>/dev/null | grep -i nginx
+  _all=$(docker ps --format '{{.Names}}|{{.Image}}|{{.Ports}}' 2>/dev/null)
+  [ -n "${_all}" ] || return 1
+  while IFS='|' read -r _cn _ci _cp; do
+    [ -n "${_cn}" ] || continue
+    case "${_ci}" in
+      *nginx*|*Nginx*|*NGINX*)
+        printf '%s|%s|%s\n' "${_cn}" "${_ci}" "${_cp}"
+        continue
+        ;;
+    esac
+    case "${_cp}" in
+      *:443-*|*:443,*)
+        printf '%s|%s|%s\n' "${_cn}" "${_ci}" "${_cp}"
+        ;;
+    esac
+  done <<EOF
+${_all}
+EOF
+}
+
+# 0 chosen | 2 several candidates | 1 none
+_pick_container() {
+  NGX_CONTAINER=''
+  _cands=$(nginx_containers)
+  [ -n "${_cands}" ] || return 1
+  _cnt=$(printf '%s\n' "${_cands}" | wc -l | tr -d ' ')
+  if [ "${_cnt}" -eq 1 ]; then
+    NGX_CONTAINER=$(printf '%s\n' "${_cands}" | head -n 1 | cut -d'|' -f1)
+    return 0
+  fi
+  _hit=''
+  while IFS='|' read -r _cn _ci _cp; do
+    case "${_cp}" in
+      *:443-*|*:443,*)
+        _hit="${_cn}"
+        break
+        ;;
+    esac
+  done <<EOF
+${_cands}
+EOF
+  if [ -n "${_hit}" ]; then
+    NGX_CONTAINER="${_hit}"
+    return 0
+  fi
+  return 2
 }
 
 listening_443() {
@@ -331,46 +422,55 @@ listening_443() {
   printf '%s' "${_l}"
 }
 
-# Returns 0 when decided, 1 when the caller must ask the user.
+# 0 decided | 1 undecided (ask) | 2 several containers (ask)
 detect_runner() {
   RUNNER=''
   NGX_CONTAINER=''
+  NGINX_BIN=''
   _l=$(listening_443)
 
-  if [ -n "${_l}" ] && printf '%s' "${_l}" | grep -q 'nginx'; then
-    RUNNER='native'
-    return 0
-  fi
-
   if [ -n "${_l}" ] && printf '%s' "${_l}" | grep -qE 'docker-proxy|containerd'; then
-    if have docker; then
-      _c=$(docker ps --format '{{.Names}} {{.Ports}}' 2>/dev/null | grep -E '0\.0\.0\.0:443|\[::\]:443' | head -n 1 | awk '{print $1}')
-      if [ -z "${_c}" ]; then
-        _c=$(list_nginx_containers | head -n 1 | cut -d'|' -f1)
-      fi
-      if [ -n "${_c}" ]; then
+    _pick_container
+    case $? in
+      0)
         RUNNER='docker'
-        NGX_CONTAINER="${_c}"
         return 0
-      fi
-    fi
+        ;;
+      2) return 2 ;;
+    esac
     return 1
   fi
 
-  if have nginx && nginx -v >/dev/null 2>&1; then
+  # A process named nginx owns :443. With host networking that is a container
+  # process, so the decision only counts when this host really has the binary.
+  if [ -n "${_l}" ] && printf '%s' "${_l}" | grep -q 'nginx'; then
+    if resolve_nginx_bin; then
+      RUNNER='native'
+      return 0
+    fi
+    _pick_container
+    case $? in
+      0)
+        RUNNER='docker'
+        return 0
+        ;;
+      2) return 2 ;;
+    esac
+    return 1
+  fi
+
+  if resolve_nginx_bin; then
     RUNNER='native'
     return 0
   fi
-
-  if have docker; then
-    _c=$(list_nginx_containers | head -n 1 | cut -d'|' -f1)
-    if [ -n "${_c}" ]; then
+  _pick_container
+  case $? in
+    0)
       RUNNER='docker'
-      NGX_CONTAINER="${_c}"
       return 0
-    fi
-  fi
-
+      ;;
+    2) return 2 ;;
+  esac
   return 1
 }
 
@@ -395,6 +495,38 @@ container_path_for() {
 ${_mounts}
 EOF
   printf '%s' "${_out}"
+}
+
+# Paths as nginx sees them (container paths when nginx runs in docker).
+HOME_IN_NGINX=''
+SNIPPET_IN_NGINX=''
+
+sync_nginx_paths() {
+  HOME_IN_NGINX=''
+  SNIPPET_IN_NGINX=''
+  [ -n "${HOME_DIR}" ] || return 0
+  if [ "${RUNNER}" = 'docker' ]; then
+    HOME_IN_NGINX=$(container_path_for "${HOME_DIR}")
+  else
+    HOME_IN_NGINX="${HOME_DIR}"
+  fi
+  if [ -n "${HOME_IN_NGINX}" ]; then
+    SNIPPET_IN_NGINX="${HOME_IN_NGINX}/${SNIPPET_NAME}"
+  fi
+  return 0
+}
+
+# container path -> host path (identity outside docker)
+include_to_host() {
+  _p="$1"
+  if [ "${RUNNER}" = 'docker' ]; then
+    _h=$(host_path_for "${_p}")
+    if [ -n "${_h}" ]; then
+      printf '%s' "${_h}"
+      return 0
+    fi
+  fi
+  printf '%s' "${_p}"
 }
 
 # -----------------------------------------------------------------------------
@@ -639,8 +771,8 @@ check_entry_path() {
 nginx_version_text() {
   if [ "${RUNNER}" = 'docker' ]; then
     docker exec "${NGX_CONTAINER}" nginx -V 2>&1
-  else
-    nginx -V 2>&1
+  elif [ -n "${NGINX_BIN}" ]; then
+    "${NGINX_BIN}" -V 2>&1
   fi
 }
 
@@ -817,7 +949,7 @@ build_snippet() {
     printf '\n'
     printf '# Theme assets, served from local disk.\n'
     printf 'location ^~ /theme/ {\n'
-    printf '    root        %s;\n' "${HOME_DIR}"
+    printf '    root        %s;\n' "${HOME_IN_NGINX:-${HOME_DIR}}"
     printf '    try_files   $uri =404;\n'
     printf '    expires     7d;\n'
     printf '    access_log  off;\n'
@@ -885,13 +1017,14 @@ detect_state() {
   if [ -n "${MARK_RANGE}" ]; then
     _s=${MARK_RANGE%% *}
     _e=${MARK_RANGE##* }
-    SNIPPET_PATH=$(awk -v s="${_s}" -v e="${_e}" '
+    _inc_path=$(awk -v s="${_s}" -v e="${_e}" '
       NR >= s && NR <= e && /^[ \t]*include[ \t]/ {
         sub(/^[ \t]*include[ \t]+/, "")
         sub(/[ \t;].*/, "")
         print
         exit
       }' "${REAL_CONF}")
+    SNIPPET_PATH=$(include_to_host "${_inc_path}")
     if [ -n "${SNIPPET_PATH}" ] && [ -f "${SNIPPET_PATH}" ]; then
       STATE='已安装'
       BUILD_ID=$(snippet_meta "${SNIPPET_PATH}" build_id)
@@ -1112,8 +1245,9 @@ derive_all() {
           exit
         }' "${REAL_CONF}")
       if [ -n "${_inc}" ]; then
-        SNIPPET_PATH="${_inc}"
-        HOME_DIR=$(dirname "${_inc}")
+        _inc_host=$(include_to_host "${_inc}")
+        SNIPPET_PATH="${_inc_host}"
+        HOME_DIR=$(dirname "${_inc_host}")
       fi
     fi
     if [ -z "${BLOCK_IDX}" ]; then
@@ -1134,11 +1268,17 @@ derive_all() {
   if [ -n "${HOME_DIR}" ]; then
     THEME_DIR="${HOME_DIR}/${THEME_SUBDIR}"
     BACKUP_DIR="${HOME_DIR}/${BACKUP_SUBDIR}"
+    sync_nginx_paths
   fi
 
   if [ "${FORCE_RUNNER:-0}" != '1' ]; then
     if ! detect_runner; then
       return 2
+    fi
+  fi
+  if [ "${RUNNER}" = 'native' ] && [ -z "${NGINX_BIN}" ]; then
+    if ! resolve_nginx_bin; then
+      return 11
     fi
   fi
   if [ "${RUNNER}" = 'docker' ]; then
@@ -1214,6 +1354,10 @@ derive_all() {
       return 5
     fi
   fi
+  sync_nginx_paths
+  if [ -z "${SNIPPET_IN_NGINX}" ]; then
+    return 3
+  fi
   return 0
 }
 
@@ -1264,7 +1408,7 @@ ask_runner() {
         ;;
       2)
         RUNNER='docker'
-        _cands=$(list_nginx_containers)
+        _cands=$(nginx_containers)
         if [ -z "${_cands}" ]; then
           print_title
           printf '没有找到 nginx 容器，请输入容器名:\n> '
@@ -1374,6 +1518,7 @@ ask_home() {
       THEME_DIR="${HOME_DIR}/${THEME_SUBDIR}"
       BACKUP_DIR="${HOME_DIR}/${BACKUP_SUBDIR}"
       SNIPPET_PATH="${HOME_DIR}/${SNIPPET_NAME}"
+      sync_nginx_paths
       return 0
     fi
     rm -f "${_dir}/zz-ves-probe.conf"
@@ -1507,7 +1652,7 @@ run_install() {
   step_ok
 
   step_begin 4 "${_total}" '插入 include'
-  if ! insert_include "${REAL_CONF}" "${B_END[${BLOCK_IDX}]}" "${SNIPPET_PATH}"; then
+  if ! insert_include "${REAL_CONF}" "${B_END[${BLOCK_IDX}]}" "${SNIPPET_IN_NGINX:-${SNIPPET_PATH}}"; then
     step_fail
     install_rollback
     return 1
@@ -1990,6 +2135,9 @@ reset_derived() {
   unset B_PROXY
   unset B_PROXYLOC
   unset B_HEADERS
+  HOME_IN_NGINX=''
+  SNIPPET_IN_NGINX=''
+  NGINX_BIN=''
   REAL_CONF=''
   ENTRY=''
   ENTRY_SCHEME=''
@@ -2214,6 +2362,16 @@ prepare_context() {
         pause_return
         return 1
         ;;
+      11)
+        print_title
+        section '无法继续'
+        printf '  本机找不到 nginx 可执行文件（PATH 与常见目录都没有）。\n\n'
+        printf '  如果 nginx 跑在容器里，请重新运行并选择 docker。\n'
+        printf '  如果 nginx 装在自定义目录，请把该目录加入 PATH 后再运行，例如：\n'
+        printf '    sudo env "PATH=$PATH:/your/nginx/sbin" %s\n\n' "$0"
+        pause_return
+        return 1
+        ;;
       3)
         print_title
         section '无法继续'
@@ -2225,13 +2383,26 @@ prepare_context() {
           done < "${WORKDIR}/nginx-t.log"
           printf '\n'
         fi
+        if [ "${RUNNER}" = 'docker' ] && [ -n "${NGX_CONTAINER}" ]; then
+          printf '容器 %s 的挂载:\n' "${NGX_CONTAINER}"
+          _mnts=$(docker inspect -f '{{range .Mounts}}{{.Source}} => {{.Destination}}{{"\n"}}{{end}}' "${NGX_CONTAINER}" 2>/dev/null)
+          while IFS= read -r _m; do
+            [ -n "${_m}" ] || continue
+            printf '  %s\n' "${_m}"
+          done <<EOF
+${_mnts}
+EOF
+          printf '\n'
+        fi
         pause_return
         return 1
         ;;
       *)
         print_title
         section '无法继续'
-        printf '  该文件中没有找到包含 proxy_pass 的 server 块。\n\n'
+        printf '  该文件中没有找到包含 proxy_pass 的 http server 块。\n\n'
+        printf '  注意：如果这是 stream{} / frp 之类的四层配置，请改指 Emby 的 http 反向代理配置\n'
+        printf '  （通常是包含 server_name 和 proxy_pass 的那份 vhost）。\n\n'
         pause_return
         return 1
         ;;
