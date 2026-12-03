@@ -719,53 +719,162 @@ block_port() {
   printf '%s' "${_p}"
 }
 
-# scheme://127.0.0.1[:port]<path> for the selected server block
-local_url() {
-  _scheme=$(block_scheme "${BLOCK_IDX}")
-  _port=$(block_port "${BLOCK_IDX}")
-  if [ -n "${_port}" ]; then
-    printf '%s://127.0.0.1:%s%s' "${_scheme}" "${_port}" "$1"
-  else
-    printf '%s://127.0.0.1%s' "${_scheme}" "$1"
+# ":port" suffix, omitted for the scheme's default port
+port_suffix() {
+  _s="$1"
+  _p="$2"
+  if [ -z "${_p}" ]; then
+    printf ''
+    return 0
   fi
+  if [ "${_s}" = 'https' ] && [ "${_p}" = '443' ]; then
+    printf ''
+    return 0
+  fi
+  if [ "${_s}" = 'http' ] && [ "${_p}" = '80' ]; then
+    printf ''
+    return 0
+  fi
+  printf ':%s' "${_p}"
 }
 
-http_probe() {
-  _p="$1"
-  _host=$(block_host "${BLOCK_IDX}")
-  : > "${WORKDIR}/body.html"
-  _res='000|'
-  if have curl; then
-    _res=$(curl -sS -k -m 10 -H "Host: ${_host}" -o "${WORKDIR}/body.html" \
-      -w '%{http_code}|%{content_type}' "$(local_url "${_p}")" 2>/dev/null) || _res='000|'
-  fi
-  printf '%s' "${_res}"
+# First usable server_name: skips empty, "_", localhost and wildcards.
+block_name_real() {
+  _n="${B_NAME[$1]:-}"
+  case "${_n}" in
+    ''|'_'|'localhost') printf '' ;;
+    \*.*|~*) printf '' ;;
+    *) printf '%s' "${_n}" ;;
+  esac
 }
 
-detect_entry() {
-  for _p in "${ENTRY_DEFAULT}" "${ENTRY_ALT}"; do
-    _r=$(http_probe "${_p}")
-    _code=${_r%%|*}
-    if [ "${_code}" = '200' ] && grep -q '</body>' "${WORKDIR}/body.html" 2>/dev/null; then
-      ENTRY="${_p}"
-      ENTRY_SCHEME=$(block_scheme "${BLOCK_IDX}")
-      return 0
-    fi
+# Literal public IPv4 mentioned in the listen directives, if any.
+block_literal_ip() {
+  _l="${B_LISTEN[$1]:-}"
+  _rest="${_l}"
+  while [ -n "${_rest}" ]; do
+    case "${_rest}" in
+      *'|'*)
+        _tok=${_rest%%|*}
+        _rest=${_rest#*|}
+        ;;
+      *)
+        _tok=${_rest}
+        _rest=''
+        ;;
+    esac
+    _addr=${_tok%%[!0-9.]*}
+    case "${_addr}" in
+      ''|'0.0.0.0'|127.*) continue ;;
+      *.*.*.*)
+        printf '%s' "${_addr}"
+        return 0
+        ;;
+    esac
   done
   return 1
 }
 
-check_entry_path() {
-  _p="$1"
-  _r=$(http_probe "${_p}")
-  _code=${_r%%|*}
-  _ctype=${_r#*|}
-  [ "${_code}" = '200' ] || return 1
-  case "${_ctype}" in
-    *html*|'') ;;
-    *) return 1 ;;
-  esac
-  grep -q '</body>' "${WORKDIR}/body.html" 2>/dev/null
+# Probe endpoints, best first. Each line is "<base>|<host-header>".
+probe_bases() {
+  _i="$1"
+  _scheme=$(block_scheme "${_i}")
+  _port=$(block_port "${_i}")
+  _name=$(block_name_real "${_i}")
+  _ip=$(block_literal_ip "${_i}") || _ip=''
+  _hp=$(port_suffix https "${_port}")
+  _tp=$(port_suffix http "${_port}")
+  _p=$(port_suffix "${_scheme}" "${_port}")
+
+  if [ -n "${_name}" ]; then
+    if [ "${_scheme}" = 'https' ]; then
+      printf 'https://%s%s|\n' "${_name}" "${_p}"
+      printf 'http://%s|\n' "${_name}"
+    else
+      printf 'http://%s%s|\n' "${_name}" "${_p}"
+      printf 'https://%s|\n' "${_name}"
+    fi
+  fi
+  if [ -n "${_ip}" ]; then
+    if [ "${_scheme}" = 'https' ]; then
+      printf 'https://%s%s|\n' "${_ip}" "${_p}"
+      printf 'http://%s|\n' "${_ip}"
+    else
+      printf 'http://%s%s|\n' "${_ip}" "${_p}"
+      printf 'https://%s|\n' "${_ip}"
+    fi
+  fi
+  if [ -n "${_name}" ]; then
+    printf 'https://127.0.0.1%s|%s\n' "${_hp}" "${_name}"
+    printf 'http://127.0.0.1%s|%s\n' "${_tp}" "${_name}"
+  else
+    printf 'https://127.0.0.1%s|\n' "${_hp}"
+    printf 'http://127.0.0.1%s|\n' "${_tp}"
+  fi
+}
+
+# The endpoint that actually answered; reused by every later check.
+PROBE_BASE=''
+PROBE_HDR=''
+
+probe_once() {
+  _u="$1"
+  _h="${2:-}"
+  : > "${WORKDIR}/body.html"
+  if [ -n "${_h}" ]; then
+    curl -sS -k -m 6 -H "Host: ${_h}" -o "${WORKDIR}/body.html" \
+      -w '%{http_code}|%{content_type}' "${_u}" 2>/dev/null || printf '000|'
+  else
+    curl -sS -k -m 6 -o "${WORKDIR}/body.html" \
+      -w '%{http_code}|%{content_type}' "${_u}" 2>/dev/null || printf '000|'
+  fi
+}
+
+http_probe() {
+  if [ -z "${PROBE_BASE}" ]; then
+    printf '000|'
+    return 0
+  fi
+  probe_once "${PROBE_BASE}$1" "${PROBE_HDR}"
+}
+
+# Finds an endpoint that serves <path> with 200 + </body>.
+detect_base_for() {
+  _path="$1"
+  while IFS='|' read -r _base _hdr; do
+    [ -n "${_base}" ] || continue
+    _r=$(probe_once "${_base}${_path}" "${_hdr}")
+    if [ "${_r%%|*}" = '200' ] && grep -q '</body>' "${WORKDIR}/body.html" 2>/dev/null; then
+      PROBE_BASE="${_base}"
+      PROBE_HDR="${_hdr}"
+      return 0
+    fi
+  done < <(probe_bases "${BLOCK_IDX}")
+  return 1
+}
+
+detect_entry() {
+  _log="${WORKDIR}/probe.log"
+  : > "${_log}"
+  while IFS='|' read -r _base _hdr; do
+    [ -n "${_base}" ] || continue
+    for _p in "${ENTRY_DEFAULT}" "${ENTRY_ALT}"; do
+      _r=$(probe_once "${_base}${_p}" "${_hdr}")
+      _code=${_r%%|*}
+      printf '  %-48s %s\n' "${_base}${_p}" "${_code}" >> "${_log}"
+      if [ "${_code}" = '200' ]; then
+        if grep -q '</body>' "${WORKDIR}/body.html" 2>/dev/null; then
+          ENTRY="${_p}"
+          ENTRY_SCHEME=$(block_scheme "${BLOCK_IDX}")
+          PROBE_BASE="${_base}"
+          PROBE_HDR="${_hdr}"
+          return 0
+        fi
+        printf '  %-48s %s\n' "${_base}${_p}" '200 但没有 </body>' >> "${_log}"
+      fi
+    done
+  done < <(probe_bases "${BLOCK_IDX}")
+  return 1
 }
 
 nginx_version_text() {
@@ -1134,8 +1243,17 @@ count_needle() {
 }
 
 asset_probe() {
-  curl -sS -k -m 10 -H "Host: $(block_host "${BLOCK_IDX}")" -o /dev/null \
-    -w '%{http_code}|%{size_download}' "$(local_url "$1")" 2>/dev/null
+  if [ -z "${PROBE_BASE}" ]; then
+    printf '000|0'
+    return 0
+  fi
+  if [ -n "${PROBE_HDR}" ]; then
+    curl -sS -k -m 10 -H "Host: ${PROBE_HDR}" -o /dev/null \
+      -w '%{http_code}|%{size_download}' "${PROBE_BASE}$1" 2>/dev/null
+  else
+    curl -sS -k -m 10 -o /dev/null \
+      -w '%{http_code}|%{size_download}' "${PROBE_BASE}$1" 2>/dev/null
+  fi
 }
 
 VERIFY_CODE=''
@@ -1248,6 +1366,14 @@ derive_all() {
         _inc_host=$(include_to_host "${_inc}")
         SNIPPET_PATH="${_inc_host}"
         HOME_DIR=$(dirname "${_inc_host}")
+        if [ -f "${_inc_host}" ] && [ -z "${ENTRY}" ]; then
+          ENTRY=$(awk '/^[ \t]*location[ \t]*=[ \t]*/ {
+              sub(/^[ \t]*location[ \t]*=[ \t]*/, "")
+              sub(/[ \t]*\{.*/, "")
+              print
+              exit
+            }' "${_inc_host}")
+        fi
       fi
     fi
     if [ -z "${BLOCK_IDX}" ]; then
@@ -1296,8 +1422,13 @@ derive_all() {
 
   # Installed: no block picking and no write-side checks are needed.
   if [ -n "${SNIPPET_PATH}" ]; then
-    if run_nginx_test && [ -z "${ENTRY}" ]; then
-      detect_entry || true
+    if run_nginx_test; then
+      if [ -z "${ENTRY}" ]; then
+        detect_entry || true
+      fi
+      if [ -n "${ENTRY}" ] && [ -z "${PROBE_BASE}" ]; then
+        detect_base_for "${ENTRY}" || true
+      fi
     fi
     return 0
   fi
@@ -1330,23 +1461,32 @@ derive_all() {
     return 3
   fi
   if [ -z "${ENTRY}" ]; then
-    if ! detect_entry; then
-      return 4
+    if [ "${NEED_ENTRY:-1}" = '1' ]; then
+      if ! detect_entry; then
+        return 4
+      fi
+    else
+      detect_entry || true
     fi
+  fi
+  if [ -n "${ENTRY}" ] && [ -z "${PROBE_BASE}" ]; then
+    detect_base_for "${ENTRY}" || true
   fi
 
   # Refuse before writing anything when the target block already owns the
   # locations we are about to inject.
-  _bs="${B_START[${BLOCK_IDX}]:-}"
-  _be="${B_END[${BLOCK_IDX}]:-}"
-  if [ -n "${_bs}" ] && [ -n "${_be}" ]; then
-    _blk=$(sed -n "${_bs},${_be}p" "${REAL_CONF}")
-    case "${_blk}" in
-      *'location ^~ /theme/'*) return 8 ;;
-    esac
-    case "${_blk}" in
-      *"location = ${ENTRY}"*) return 9 ;;
-    esac
+  if [ -n "${ENTRY}" ]; then
+    _bs="${B_START[${BLOCK_IDX}]:-}"
+    _be="${B_END[${BLOCK_IDX}]:-}"
+    if [ -n "${_bs}" ] && [ -n "${_be}" ]; then
+      _blk=$(sed -n "${_bs},${_be}p" "${REAL_CONF}")
+      case "${_blk}" in
+        *'location ^~ /theme/'*) return 8 ;;
+      esac
+      case "${_blk}" in
+        *"location = ${ENTRY}"*) return 9 ;;
+      esac
+    fi
   fi
 
   if [ -z "${HOME_DIR}" ]; then
@@ -1451,27 +1591,70 @@ EOF
 ask_entry() {
   while :; do
     print_title
-    printf '无法自动确定入口页面（%s 与 %s 都未返回可注入的 HTML）。\n\n' "${ENTRY_DEFAULT}" "${ENTRY_ALT}"
-    printf '请输入入口页路径（需要返回 200、text/html、且含 </body>）:\n> '
+    printf '无法自动确定入口页面。探测记录：\n\n'
+    if [ -s "${WORKDIR}/probe.log" ]; then
+      while IFS= read -r _l; do
+        printf '%s\n' "${_l}"
+      done < "${WORKDIR}/probe.log"
+    else
+      printf '  （没有可用的候选地址）\n'
+    fi
+    printf '\n可输入完整 URL（推荐），或只输入路径：\n'
+    printf '  例: https://emby.example.com/web/index.html\n'
+    printf '  例: /web/index.html\n> '
     if ! read_line; then
       return 1
     fi
     case "${INPUT}" in
-      '') continue ;;
-      /*) ;;
+      http://*|https://*)
+        _u="${INPUT}"
+        _r=$(probe_once "${_u}" '')
+        _code=${_r%%|*}
+        if [ "${_code}" = '200' ] && grep -q '</body>' "${WORKDIR}/body.html" 2>/dev/null; then
+          _base=$(printf '%s' "${_u}" | sed -e 's#^\(https\?://[^/]*\).*#\1#')
+          _path=$(printf '%s' "${_u}" | sed -e 's#^https\?://[^/]*##')
+          [ -n "${_path}" ] || _path='/'
+          PROBE_BASE="${_base}"
+          PROBE_HDR=''
+          ENTRY="${_path}"
+          ENTRY_SCHEME=$(block_scheme "${BLOCK_IDX}")
+          return 0
+        fi
+        printf '\n该 URL 返回 %s（需要 200 且正文含 </body>）。\n' "${_code}"
+        pause_return
+        continue
+        ;;
+      /*)
+        _hit=0
+        while IFS='|' read -r _base _hdr; do
+          [ -n "${_base}" ] || continue
+          _r=$(probe_once "${_base}${INPUT}" "${_hdr}")
+          _code=${_r%%|*}
+          if [ "${_code}" = '200' ] && grep -q '</body>' "${WORKDIR}/body.html" 2>/dev/null; then
+            PROBE_BASE="${_base}"
+            PROBE_HDR="${_hdr}"
+            ENTRY="${INPUT}"
+            ENTRY_SCHEME=$(block_scheme "${BLOCK_IDX}")
+            _hit=1
+            break
+          fi
+        done < <(probe_bases "${BLOCK_IDX}")
+        if [ "${_hit}" = '1' ]; then
+          return 0
+        fi
+        printf '\n该路径在所有候选地址上都没有返回 200 + </body>。\n'
+        pause_return
+        continue
+        ;;
+      '')
+        continue
+        ;;
       *)
-        printf '\n请使用以 / 开头的绝对路径。\n'
+        printf '\n请输入完整 URL，或以 / 开头的路径。\n'
         pause_return
         continue
         ;;
     esac
-    if check_entry_path "${INPUT}"; then
-      ENTRY="${INPUT}"
-      ENTRY_SCHEME=$(block_scheme "${BLOCK_IDX}")
-      return 0
-    fi
-    printf '\n该路径未通过校验（需要 200 + text/html + </body>）。\n'
-    pause_return
   done
 }
 
@@ -1695,8 +1878,17 @@ bool_of() {
 }
 
 verify_ttfb_ms() {
-  _t=$(curl -sS -k -m 10 -H "Host: $(block_host "${BLOCK_IDX}")" -o /dev/null \
-    -w '%{time_starttransfer}' "$(local_url "${ENTRY}")" 2>/dev/null)
+  if [ -z "${PROBE_BASE}" ]; then
+    printf '?'
+    return 0
+  fi
+  if [ -n "${PROBE_HDR}" ]; then
+    _t=$(curl -sS -k -m 10 -H "Host: ${PROBE_HDR}" -o /dev/null \
+      -w '%{time_starttransfer}' "${PROBE_BASE}${ENTRY}" 2>/dev/null)
+  else
+    _t=$(curl -sS -k -m 10 -o /dev/null \
+      -w '%{time_starttransfer}' "${PROBE_BASE}${ENTRY}" 2>/dev/null)
+  fi
   case "${_t}" in
     ''|*[!0-9.]*) printf '?' ;;
     *) awk -v t="${_t}" 'BEGIN { printf "%d", t * 1000 }' ;;
@@ -2138,6 +2330,8 @@ reset_derived() {
   HOME_IN_NGINX=''
   SNIPPET_IN_NGINX=''
   NGINX_BIN=''
+  PROBE_BASE=''
+  PROBE_HDR=''
   REAL_CONF=''
   ENTRY=''
   ENTRY_SCHEME=''
@@ -2247,6 +2441,10 @@ main() {
       printf '已退出。\n'
       return 0
     fi
+    case "${_choice}" in
+      1) NEED_ENTRY=1 ;;
+      *) NEED_ENTRY=0 ;;
+    esac
     if ! ask_conf_path; then
       continue
     fi
@@ -2270,6 +2468,9 @@ print_probe_block() {
   printf '  站点配置 : %s\n' "${REAL_CONF}"
   printf '  域名     : %s\n' "$(block_name_text)"
   printf '  上游     : %s\n' "${B_PROXY[${BLOCK_IDX}]:-}"
+  if [ -n "${PROBE_BASE}" ]; then
+    printf '  入口地址 : %s%s\n' "${PROBE_BASE}" "${ENTRY}"
+  fi
   printf '  nginx -t : %s\n' "$(nginx_test_text)"
   printf '  reload   : %s\n' "$(nginx_reload_text)"
   if [ -n "${HOME_DIR}" ]; then
