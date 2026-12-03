@@ -1,0 +1,548 @@
+/* =============================================================================
+   ves home hero — a full width carousel prepended to Emby's home page.
+
+   - reads the library list and the newest items through Emby's own ApiClient
+   - mounts only when the home page is on screen, and removes itself otherwise
+   - degrades silently: no client, no libraries, no backdrops or any API error
+     leaves Emby's page exactly as it was
+   - kill switch: ?ves=off / localStorage.ves_off = '1'
+   ========================================================================== */
+(function () {
+  'use strict';
+
+  var CFG = window.VES_HOME_CONFIG || {};
+
+  try {
+    if (location.search && /[?&]ves=off(?:&|$)/.test(location.search)) {
+      return;
+    }
+    if (window.localStorage && window.localStorage.getItem('ves_off') === '1') {
+      return;
+    }
+  } catch (e) {}
+
+  var INTERVAL = typeof CFG.interval === 'number' ? CFG.interval : 5000;
+  var PER_LIB = typeof CFG.perLib === 'number' ? CFG.perLib : 10;
+  var FETCH_LIMIT = 40;
+  var FIELDS = 'Overview,Genres,ProductionYear,RunTimeTicks,CommunityRating,' +
+    'OfficialRating,BackdropImageTags';
+
+  /* Anchors that only exist on Emby's home page. */
+  var ANCHORS = [
+    '.homeSectionsContainer',
+    '.homeSections',
+    '.page[data-type="home"]',
+    '[data-role="page"][data-type="home"]'
+  ];
+
+  var SKELETON =
+    '<div class="vh-bd vh-bd-a"></div>' +
+    '<div class="vh-bd vh-bd-b"></div>' +
+    '<div class="vh-shade"></div>' +
+    '<div class="vh-tabs"></div>' +
+    '<div class="vh-body">' +
+    '<h1 class="vh-title"></h1>' +
+    '<div class="vh-meta"></div>' +
+    '<div class="vh-overview"></div>' +
+    '<div class="vh-actions">' +
+    '<button class="vh-btn" type="button">查看详情</button>' +
+    '</div>' +
+    '</div>' +
+    '<div class="vh-nav">' +
+    '<button class="vh-arrow vh-prev" type="button" aria-label="\u4e0a\u4e00\u4e2a">\u2039</button>' +
+    '<button class="vh-arrow vh-next" type="button" aria-label="\u4e0b\u4e00\u4e2a">\u203a</button>' +
+    '</div>' +
+    '<div class="vh-dots"></div>';
+
+  var state = {
+    uid: '',
+    views: [],
+    cache: {},
+    items: [],
+    libIndex: 0,
+    itemIndex: 0,
+    layer: 0,
+    timer: null,
+    paused: false,
+    mounted: false,
+    root: null,
+    layers: [],
+    anchorSel: ''
+  };
+
+  var observer = null;
+  var debounce = null;
+  var warned = false;
+
+  function log() {
+    try {
+      var args = ['[ves] home'].concat([].slice.call(arguments));
+      console.log.apply(console, args);
+    } catch (e) {}
+  }
+
+  function api() {
+    return window.ApiClient;
+  }
+
+  function qs(sel, root) {
+    return (root || document).querySelector(sel);
+  }
+
+  function findAnchor() {
+    for (var i = 0; i < ANCHORS.length; i++) {
+      try {
+        var el = document.querySelector(ANCHORS[i]);
+        if (el && el.parentNode) {
+          return { el: el, sel: ANCHORS[i] };
+        }
+      } catch (e) {}
+    }
+    return null;
+  }
+
+  function hasBackdrop(item) {
+    return !!(item && item.Id && item.BackdropImageTags && item.BackdropImageTags.length);
+  }
+
+  function backdropUrl(item, width) {
+    var a = api();
+    if (!a || !item) {
+      return '';
+    }
+    return a.getUrl('Items/' + item.Id + '/Images/Backdrop/0', {
+      maxWidth: width || 1920,
+      quality: 82,
+      tag: item.BackdropImageTags[0]
+    });
+  }
+
+  function minutes(item) {
+    if (!item || !item.RunTimeTicks) {
+      return '';
+    }
+    var m = Math.round(item.RunTimeTicks / 600000000);
+    if (!m) {
+      return '';
+    }
+    return m >= 60 ? Math.floor(m / 60) + 'h ' + (m % 60) + 'm' : m + 'm';
+  }
+
+  function prefetch(item) {
+    if (!hasBackdrop(item)) {
+      return;
+    }
+    try {
+      var img = new Image();
+      img.src = backdropUrl(item, 1280);
+    } catch (e) {}
+  }
+
+  function openItem(id) {
+    if (!id) {
+      return;
+    }
+    var Emby = window.Emby;
+    if (Emby && Emby.Page && typeof Emby.Page.showItem === 'function') {
+      try {
+        Emby.Page.showItem(id);
+        return;
+      } catch (e) {}
+    }
+    var prefix = (location.hash || '').indexOf('#!') === 0 ? '#!' : '#';
+    location.hash = prefix + '/item?id=' + id;
+  }
+
+  function stopTimer() {
+    if (state.timer) {
+      clearTimeout(state.timer);
+      state.timer = null;
+    }
+  }
+
+  function schedule() {
+    stopTimer();
+    if (!state.mounted) {
+      return;
+    }
+    state.timer = setTimeout(function () {
+      if (!state.paused && state.items.length) {
+        show(state.itemIndex + 1);
+      }
+      schedule();
+    }, INTERVAL);
+  }
+
+  function setMeta(item) {
+    var box = qs('.vh-meta', state.root);
+    if (!box) {
+      return;
+    }
+    box.innerHTML = '';
+    var parts = [];
+    if (item.ProductionYear) {
+      parts.push(String(item.ProductionYear));
+    }
+    if (item.Genres && item.Genres.length) {
+      parts.push(item.Genres.slice(0, 2).join(' / '));
+    }
+    if (item.CommunityRating) {
+      parts.push('\u2605 ' + Number(item.CommunityRating).toFixed(1));
+    }
+    var dur = minutes(item);
+    if (dur) {
+      parts.push(dur);
+    }
+    if (item.OfficialRating) {
+      parts.push(item.OfficialRating);
+    }
+    for (var i = 0; i < parts.length; i++) {
+      var span = document.createElement('span');
+      span.textContent = parts[i];
+      box.appendChild(span);
+    }
+  }
+
+  function markDots() {
+    var dots = qs('.vh-dots', state.root);
+    if (!dots) {
+      return;
+    }
+    for (var i = 0; i < dots.children.length; i++) {
+      dots.children[i].className = 'vh-dot' + (i === state.itemIndex ? ' is-on' : '');
+    }
+  }
+
+  function show(index) {
+    if (!state.items.length || !state.root) {
+      return;
+    }
+    state.itemIndex = (index + state.items.length) % state.items.length;
+    var item = state.items[state.itemIndex];
+
+    var next = state.layer === 0 ? 1 : 0;
+    var layer = state.layers[next];
+    var url = backdropUrl(item, 1920);
+    if (layer && url) {
+      layer.style.backgroundImage = 'url("' + url + '")';
+      if (state.layers[state.layer]) {
+        state.layers[state.layer].className = 'vh-bd';
+      }
+      layer.className = 'vh-bd is-on';
+      state.layer = next;
+    }
+
+    var title = qs('.vh-title', state.root);
+    if (title) {
+      title.textContent = item.Name || '';
+    }
+    setMeta(item);
+    var overview = qs('.vh-overview', state.root);
+    if (overview) {
+      overview.textContent = item.Overview || '';
+    }
+
+    markDots();
+    prefetch(state.items[(state.itemIndex + 1) % state.items.length]);
+  }
+
+  function renderDots() {
+    var dots = qs('.vh-dots', state.root);
+    if (!dots) {
+      return;
+    }
+    dots.innerHTML = '';
+    if (state.items.length < 2) {
+      return;
+    }
+    for (var i = 0; i < state.items.length; i++) {
+      var d = document.createElement('div');
+      d.className = 'vh-dot' + (i === state.itemIndex ? ' is-on' : '');
+      d.setAttribute('data-index', String(i));
+      dots.appendChild(d);
+    }
+  }
+
+  function setItems(items) {
+    state.items = items || [];
+    state.itemIndex = 0;
+    if (!state.root) {
+      return;
+    }
+    renderDots();
+    if (!state.items.length) {
+      var t = qs('.vh-title', state.root);
+      if (t) {
+        t.textContent = '\u6682\u65e0\u53ef\u7528\u6761\u76ee';
+      }
+      var m = qs('.vh-meta', state.root);
+      if (m) {
+        m.innerHTML = '';
+      }
+      var o = qs('.vh-overview', state.root);
+      if (o) {
+        o.textContent = '';
+      }
+      return;
+    }
+    show(0);
+    schedule();
+  }
+
+  function renderTabs() {
+    var box = qs('.vh-tabs', state.root);
+    if (!box) {
+      return;
+    }
+    box.innerHTML = '';
+    for (var i = 0; i < state.views.length; i++) {
+      var b = document.createElement('div');
+      b.className = 'vh-tab' + (i === state.libIndex ? ' is-on' : '');
+      b.setAttribute('data-index', String(i));
+      b.textContent = state.views[i].Name || '\u5a92\u4f53\u5e93';
+      box.appendChild(b);
+    }
+  }
+
+  function selectLib(i) {
+    if (!state.root || !state.views.length) {
+      return;
+    }
+    state.libIndex = i;
+    renderTabs();
+    var view = state.views[i];
+    var cached = state.cache[view.Id];
+    if (cached) {
+      setItems(cached);
+      return;
+    }
+    var a = api();
+    if (!a) {
+      return;
+    }
+    var url = a.getUrl('Users/' + state.uid + '/Items', {
+      ParentId: view.Id,
+      Recursive: true,
+      SortBy: 'DateCreated',
+      SortOrder: 'Descending',
+      Limit: FETCH_LIMIT,
+      Fields: FIELDS,
+      ImageTypeLimit: 1,
+      EnableImageTypes: 'Backdrop'
+    });
+    a.getJSON(url).then(function (res) {
+      var out = [];
+      var items = (res && res.Items) || [];
+      for (var k = 0; k < items.length && out.length < PER_LIB; k++) {
+        if (hasBackdrop(items[k])) {
+          out.push(items[k]);
+        }
+      }
+      state.cache[view.Id] = out;
+      setItems(out);
+    }).catch(function (e) {
+      log('items failed', e && e.message);
+      setItems([]);
+    });
+  }
+
+  function load() {
+    var a = api();
+    if (!a || !a.getCurrentUserId || !a.getJSON) {
+      log('ApiClient not ready, staying hidden');
+      unmount();
+      return;
+    }
+    a.getCurrentUserId().then(function (uid) {
+      state.uid = uid;
+      return a.getJSON(a.getUrl('Users/' + uid + '/Views'));
+    }).then(function (res) {
+      var views = (res && res.Items) || [];
+      var keep = [];
+      for (var i = 0; i < views.length; i++) {
+        if (views[i] && views[i].Id) {
+          keep.push(views[i]);
+        }
+      }
+      state.views = keep;
+      if (!state.views.length) {
+        log('no libraries');
+        unmount();
+        return;
+      }
+      renderTabs();
+      selectLib(0);
+    }).catch(function (e) {
+      log('load failed', e && e.message);
+      unmount();
+    });
+  }
+
+  function onRootClick(ev) {
+    var node = ev.target;
+    var hitControl = false;
+    while (node && node !== state.root) {
+      var cls = node.className;
+      if (typeof cls === 'string' && /(^|\s)vh-(tab|arrow|dot)(\s|$)/.test(cls)) {
+        hitControl = true;
+        break;
+      }
+      node = node.parentNode;
+    }
+    if (!hitControl && state.items.length) {
+      openItem(state.items[state.itemIndex].Id);
+    }
+  }
+
+  function onRootOver(ev) {
+    var cls = ev.target && ev.target.className;
+    if (typeof cls === 'string' && /(^|\s)vh-(tab|arrow|dot)(\s|$)/.test(cls)) {
+      return;
+    }
+    state.paused = true;
+  }
+
+  function onRootOut() {
+    state.paused = false;
+  }
+
+  function onControlClick(ev) {
+    var node = ev.target;
+    var cls = node && node.className;
+    if (typeof cls !== 'string') {
+      return;
+    }
+    var idx = parseInt(node.getAttribute && node.getAttribute('data-index'), 10);
+    if (/(^|\s)vh-tab(\s|$)/.test(cls)) {
+      selectLib(idx || 0);
+    } else if (/(^|\s)vh-dot(\s|$)/.test(cls)) {
+      show(idx || 0);
+      schedule();
+    } else if (/(^|\s)vh-prev(\s|$)/.test(cls)) {
+      show(state.itemIndex - 1);
+      schedule();
+    } else if (/(^|\s)vh-next(\s|$)/.test(cls)) {
+      show(state.itemIndex + 1);
+      schedule();
+    }
+  }
+
+  function onKey(ev) {
+    if (!state.mounted || !state.items.length) {
+      return;
+    }
+    if (ev.key === 'ArrowLeft') {
+      show(state.itemIndex - 1);
+      schedule();
+    } else if (ev.key === 'ArrowRight') {
+      show(state.itemIndex + 1);
+      schedule();
+    }
+  }
+
+  function mount(anchor) {
+    if (state.mounted) {
+      return;
+    }
+    var root = document.createElement('section');
+    root.id = 'ves-home';
+    root.innerHTML = SKELETON;
+    anchor.el.parentNode.insertBefore(root, anchor.el);
+
+    state.root = root;
+    state.mounted = true;
+    state.anchorSel = anchor.sel;
+    state.layers = [qs('.vh-bd-a', root), qs('.vh-bd-b', root)];
+
+    root.addEventListener('click', onControlClick, false);
+    root.addEventListener('click', onRootClick, false);
+    root.addEventListener('mouseover', onRootOver, false);
+    root.addEventListener('mouseout', onRootOut, false);
+    document.addEventListener('keydown', onKey, false);
+
+    log('mounted into ' + anchor.sel);
+    load();
+  }
+
+  function unmount() {
+    stopTimer();
+    if (state.mounted && state.root && state.root.parentNode) {
+      state.root.parentNode.removeChild(state.root);
+    }
+    if (state.mounted) {
+      document.removeEventListener('keydown', onKey, false);
+      log('unmounted');
+    }
+    state.root = null;
+    state.mounted = false;
+    state.views = [];
+    state.items = [];
+    state.cache = {};
+    state.libIndex = 0;
+    state.itemIndex = 0;
+    state.layers = [];
+  }
+
+  function check() {
+    if (!document.body) {
+      return;
+    }
+    if (!window.ApiClient) {
+      return;
+    }
+    var anchor = findAnchor();
+    if (!anchor) {
+      if (state.mounted) {
+        unmount();
+      } else if (!warned) {
+        warned = true;
+        log('anchor not found - home hero disabled');
+      }
+      return;
+    }
+    if (state.mounted && state.root && state.root.parentNode) {
+      return;
+    }
+    if (state.mounted) {
+      unmount();
+    }
+    mount(anchor);
+  }
+
+  function queueCheck() {
+    if (debounce) {
+      return;
+    }
+    debounce = setTimeout(function () {
+      debounce = null;
+      check();
+    }, 150);
+  }
+
+  function boot() {
+    check();
+    if (window.MutationObserver && document.body) {
+      observer = new MutationObserver(queueCheck);
+      observer.observe(document.body, { childList: true, subtree: true });
+    }
+    setInterval(queueCheck, 800);
+  }
+
+  window.VES = window.VES || {};
+  window.VES.home = {
+    refresh: function () {
+      state.cache = {};
+      if (state.mounted) {
+        unmount();
+        check();
+      }
+    },
+    unmount: unmount
+  };
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', boot);
+  } else {
+    boot();
+  }
+})();

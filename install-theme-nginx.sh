@@ -160,7 +160,7 @@ module_label() {
 # Modules that are actually implemented so far.
 module_available() {
   case "$1" in
-    probe|loading) return 0 ;;
+    probe|loading|home) return 0 ;;
   esac
   return 1
 }
@@ -1004,6 +1004,17 @@ stage_loading() {
   return 0
 }
 
+stage_home() {
+  _src="${VES_ROOT}/components/home"
+  _dst="${WORKDIR}/stage/home"
+  if [ ! -d "${_src}" ]; then
+    return 1
+  fi
+  mkdir -p "${_dst}" || return 1
+  cp -R "${_src}/." "${_dst}/" 2>/dev/null || return 1
+  return 0
+}
+
 stage_modules() {
   rm -rf "${WORKDIR}/stage"
   mkdir -p "${WORKDIR}/stage" || return 1
@@ -1011,6 +1022,7 @@ stage_modules() {
     case "${_m}" in
       probe) stage_probe || return 1 ;;
       loading) stage_loading || return 1 ;;
+      home) stage_home || return 1 ;;
       *) return 1 ;;
     esac
   done
@@ -1062,6 +1074,9 @@ module_head_tag() {
     loading)
       printf '<link rel="stylesheet" href="/theme/%s/loading/loading.css">' "${BUILD_ID}"
       ;;
+    home)
+      printf '<link rel="stylesheet" href="/theme/%s/home/home.css">' "${BUILD_ID}"
+      ;;
   esac
 }
 
@@ -1072,6 +1087,9 @@ module_body_tag() {
       ;;
     loading)
       printf '<script src="/theme/%s/loading/loading.js" defer></script>' "${BUILD_ID}"
+      ;;
+    home)
+      printf '<script src="/theme/%s/home/home.js" defer></script>' "${BUILD_ID}"
       ;;
   esac
 }
@@ -1084,6 +1102,10 @@ module_verify_paths() {
     loading)
       printf '/theme/%s/loading/loading.css\n' "${BUILD_ID}"
       printf '/theme/%s/loading/loading.js\n' "${BUILD_ID}"
+      ;;
+    home)
+      printf '/theme/%s/home/home.css\n' "${BUILD_ID}"
+      printf '/theme/%s/home/home.js\n' "${BUILD_ID}"
       ;;
   esac
 }
