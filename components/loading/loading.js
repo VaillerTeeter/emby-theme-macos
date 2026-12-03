@@ -1,7 +1,10 @@
 /* =============================================================================
    ves loading screen — vanilla JS, no dependencies, no network requests.
-   It covers Emby's own boot animation and only fades out once real content
-   (home grid, login form, detail page ...) has been rendered.
+
+   Stays on screen until Emby has rendered real content AND its own loading
+   spinners are gone. There is no time based auto-hide: the overlay leaves only
+   when the app is actually usable, or when the user clicks it.
+
    Kill switch: open the page with ?ves=off, or set localStorage.ves_off = '1'.
    ========================================================================== */
 (function () {
@@ -19,30 +22,34 @@
   } catch (e) {}
 
   var MIN_MS = typeof CFG.minMs === 'number' ? CFG.minMs : 800;
-  var MAX_MS = typeof CFG.maxMs === 'number' ? CFG.maxMs : 8000;
-  var SOFT_MS = typeof CFG.softMs === 'number' ? CFG.softMs : 2500;
+  var HINT_MS = typeof CFG.hintMs === 'number' ? CFG.hintMs : 20000;
+  var CALM_TICKS = 2;
 
-  /* Something usable has been rendered: the boot is really over. */
-  var CONTENT = [
-    '.itemsContainer',
-    '.homeSectionsContainer',
+  /* Emby finished rendering something usable. */
+  var CONTENT_NODES = [
+    'input[name="username"]',
+    'input[type="password"]',
     '.loginPage',
     '#loginPage',
     '.detailPageWrapperContainer',
-    '.settingsContainer',
-    '.videoPlayerContainer',
-    '.cardBox',
-    '.cardScalable',
-    'input[name="username"]'
+    '.dashboardSection',
+    '.settingsContainer'
   ];
 
-  /* The app shell exists long before the content does. */
-  var SHELL = [
-    '#reactRoot',
-    '.skinHeader',
-    '.mainAnimatedPages',
-    '.headerTabs',
-    '[data-role="page"]'
+  var CONTENT_LISTS = [
+    '.cardBox',
+    '.cardScalable',
+    '.itemsContainer .listItem',
+    '.listItem'
+  ];
+
+  /* Emby draws these while it is still fetching data. */
+  var SPINNERS = [
+    '.docspinner',
+    '.spinnerContainer',
+    '.spinner',
+    '.progressring',
+    '.mdl-spinner'
   ];
 
   var MARKUP =
@@ -55,23 +62,47 @@
     '</div>' +
     '<div class="ves-word">Emby</div>' +
     '<div class="ves-sub">正在载入</div>' +
-    '<div class="ves-bar"><i></i></div>';
+    '<div class="ves-bar"><i></i></div>' +
+    '<div class="ves-hint">点击任意位置关闭</div>';
 
   var root = null;
   var startedAt = 0;
-  var shellAt = 0;
   var finished = false;
   var pollTimer = null;
-  var maxTimer = null;
+  var hintTimer = null;
+  var calmTicks = 0;
 
   function now() {
     return Date.now ? Date.now() : new Date().getTime();
   }
 
-  function matches(list) {
-    for (var i = 0; i < list.length; i++) {
+  function isVisible(el) {
+    if (!el) {
+      return false;
+    }
+    try {
+      var r = el.getBoundingClientRect();
+      return !!(r && r.width > 0 && r.height > 0);
+    } catch (e) {
+      return true;
+    }
+  }
+
+  function anyVisible(selectors) {
+    for (var i = 0; i < selectors.length; i++) {
       try {
-        if (document.querySelector(list[i])) {
+        if (isVisible(document.querySelector(selectors[i]))) {
+          return true;
+        }
+      } catch (e) {}
+    }
+    return false;
+  }
+
+  function anyListed(selectors) {
+    for (var i = 0; i < selectors.length; i++) {
+      try {
+        if (document.querySelectorAll(selectors[i]).length > 0) {
           return true;
         }
       } catch (e) {}
@@ -80,11 +111,11 @@
   }
 
   function contentReady() {
-    return matches(CONTENT);
+    return anyVisible(CONTENT_NODES) || anyListed(CONTENT_LISTS);
   }
 
-  function shellReady() {
-    return matches(SHELL);
+  function spinnerBusy() {
+    return anyVisible(SPINNERS);
   }
 
   function stopTimers() {
@@ -92,9 +123,9 @@
       clearInterval(pollTimer);
       pollTimer = null;
     }
-    if (maxTimer) {
-      clearTimeout(maxTimer);
-      maxTimer = null;
+    if (hintTimer) {
+      clearTimeout(hintTimer);
+      hintTimer = null;
     }
   }
 
@@ -127,6 +158,19 @@
     }, wait);
   }
 
+  function tick() {
+    // Content must be there and Emby's own spinners must be gone for a moment,
+    // otherwise we would uncover its boot animation.
+    if (contentReady() && !spinnerBusy()) {
+      calmTicks++;
+      if (calmTicks >= CALM_TICKS) {
+        hide();
+      }
+    } else {
+      calmTicks = 0;
+    }
+  }
+
   function start() {
     if (!document.body) {
       return;
@@ -138,23 +182,23 @@
     root.setAttribute('role', 'status');
     root.setAttribute('aria-live', 'polite');
     root.innerHTML = MARKUP;
+
+    if (root.addEventListener) {
+      root.addEventListener('click', hide, false);
+    } else if (root.attachEvent) {
+      root.attachEvent('onclick', hide);
+    }
+
     document.body.appendChild(root);
     document.documentElement.className += ' ves-loading';
 
-    pollTimer = setInterval(function () {
-      if (contentReady()) {
-        hide();
-        return;
-      }
-      if (!shellAt && shellReady()) {
-        shellAt = now();
-      }
-      if (shellAt && now() - shellAt >= SOFT_MS) {
-        hide();
-      }
-    }, 100);
+    pollTimer = setInterval(tick, 100);
 
-    maxTimer = setTimeout(hide, MAX_MS);
+    hintTimer = setTimeout(function () {
+      if (!finished && root) {
+        root.className += ' ves-slow';
+      }
+    }, HINT_MS);
   }
 
   window.VES = window.VES || {};
