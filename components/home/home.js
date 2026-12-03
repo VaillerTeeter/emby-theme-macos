@@ -25,7 +25,7 @@
   var PER_LIB = typeof CFG.perLib === 'number' ? CFG.perLib : 10;
   var FETCH_LIMIT = 40;
   var FIELDS = 'Overview,Genres,ProductionYear,RunTimeTicks,CommunityRating,' +
-    'OfficialRating,BackdropImageTags';
+    'OfficialRating,BackdropImageTags,ImageTags';
 
   /* Anchors are resolved at runtime by findAnchor(); nothing to declare here. */
 
@@ -61,17 +61,70 @@
     mounted: false,
     root: null,
     layers: [],
-    anchorSel: ''
+    anchorSel: '',
+    lastError: '',
+    lastLog: ''
   };
 
   var observer = null;
   var debounce = null;
   var warned = false;
 
+  /* ?ves=debug (or localStorage.ves_debug = '1') renders a small live panel. */
+  var DEBUG = false;
+  var dbgEl = null;
+  var dbgTimer = null;
+
+  try {
+    DEBUG = /[?&]ves=debug(?:&|#|$)/.test(location.search) ||
+      (window.localStorage && localStorage.getItem('ves_debug') === '1');
+  } catch (e) {}
+
+  function ensureDebug() {
+    if (!DEBUG || dbgEl || !document.body) {
+      return;
+    }
+    dbgEl = document.createElement('div');
+    dbgEl.id = 'ves-debug';
+    dbgEl.style.cssText = 'position:fixed;left:8px;bottom:8px;z-index:2147482999;' +
+      'max-width:48vw;padding:8px 10px;border-radius:8px;background:rgba(0,0,0,.85);' +
+      'color:#8f8;font:11px/1.55 ui-monospace,Menlo,Consolas,monospace;' +
+      'white-space:pre-wrap;pointer-events:none';
+    document.body.appendChild(dbgEl);
+    dbgTimer = setInterval(updateDebug, 500);
+    updateDebug();
+  }
+
+  function updateDebug() {
+    if (!dbgEl) {
+      return;
+    }
+    var root = state.root;
+    var lines = ['[ves] home debug'];
+    lines.push('anchor : ' + (state.anchorSel || '-'));
+    lines.push('node   : ' + (root ? (root.isConnected ? 'connected' : 'detached') : 'none'));
+    if (root) {
+      lines.push('height : ' + root.offsetHeight + 'px (css ' +
+        getComputedStyle(root).height + ')');
+      lines.push('parent : ' + (root.parentNode ? String(root.parentNode.className) : '-'));
+      lines.push('siblings: ' + (root.parentNode ?
+        (root.parentNode.children.length - 1) : 0));
+    }
+    lines.push('views  : ' + state.views.length + '   items: ' + state.items.length +
+      '   idx: ' + state.itemIndex);
+    lines.push('api    : ' + (window.ApiClient ? 'ok' : 'missing') +
+      (state.lastError ? '   err: ' + state.lastError : ''));
+    if (state.lastLog) {
+      lines.push('log    : ' + state.lastLog);
+    }
+    dbgEl.textContent = lines.join('\n');
+  }
+
   function log() {
     try {
       var args = ['[ves] home'].concat([].slice.call(arguments));
       console.log.apply(console, args);
+      state.lastLog = args.join(' ').replace('[ves] home ', '');
     } catch (e) {}
   }
 
@@ -115,16 +168,37 @@
     return !!(item && item.Id && item.BackdropImageTags && item.BackdropImageTags.length);
   }
 
+  function hasPoster(item) {
+    return !!(item && item.Id && item.ImageTags && item.ImageTags.Primary);
+  }
+
+  function hasArt(item) {
+    return hasBackdrop(item) || hasPoster(item);
+  }
+
   function backdropUrl(item, width) {
     var a = api();
     if (!a || !item) {
       return '';
     }
-    return a.getUrl('Items/' + item.Id + '/Images/Backdrop/0', {
-      maxWidth: width || 1920,
-      quality: 82,
-      tag: item.BackdropImageTags[0]
-    });
+    var w = width || 1920;
+    if (hasBackdrop(item)) {
+      return a.getUrl('Items/' + item.Id + '/Images/Backdrop/0', {
+        maxWidth: w,
+        quality: 82,
+        tag: item.BackdropImageTags[0]
+      });
+    }
+    if (hasPoster(item)) {
+      /* Fallback: libraries without backdrop art still get a hero, the shade
+         layer plus background-size: cover hides the portrait framing. */
+      return a.getUrl('Items/' + item.Id + '/Images/Primary', {
+        maxWidth: w,
+        quality: 90,
+        tag: item.ImageTags.Primary
+      });
+    }
+    return '';
   }
 
   function minutes(item) {
@@ -139,7 +213,7 @@
   }
 
   function prefetch(item) {
-    if (!hasBackdrop(item)) {
+    if (!hasArt(item)) {
       return;
     }
     try {
@@ -281,6 +355,9 @@
     }
     renderDots();
     if (!state.items.length) {
+      if (state.root) {
+        state.root.className = 'is-empty';
+      }
       var t = qs('.vh-title', state.root);
       if (t) {
         t.textContent = '\u6682\u65e0\u53ef\u7528\u6761\u76ee';
@@ -294,6 +371,9 @@
         o.textContent = '';
       }
       return;
+    }
+    if (state.root && state.root.className) {
+      state.root.className = '';
     }
     show(0);
     schedule();
@@ -337,20 +417,26 @@
       SortOrder: 'Descending',
       Limit: FETCH_LIMIT,
       Fields: FIELDS,
-      ImageTypeLimit: 1,
-      EnableImageTypes: 'Backdrop'
+      ImageTypeLimit: 2,
+      EnableImageTypes: 'Backdrop,Primary'
     });
     a.getJSON(url).then(function (res) {
-      var out = [];
       var items = (res && res.Items) || [];
-      for (var k = 0; k < items.length && out.length < PER_LIB; k++) {
-        if (hasBackdrop(items[k])) {
-          out.push(items[k]);
+      var withBd = [];
+      var withArt = [];
+      for (var k = 0; k < items.length; k++) {
+        if (hasBackdrop(items[k]) && withBd.length < PER_LIB) {
+          withBd.push(items[k]);
+        }
+        if (hasArt(items[k]) && withArt.length < PER_LIB) {
+          withArt.push(items[k]);
         }
       }
+      var out = withBd.length ? withBd : withArt;
       state.cache[view.Id] = out;
       setItems(out);
     }).catch(function (e) {
+      state.lastError = 'items: ' + (e && e.message ? e.message : e);
       log('items failed', e && e.message);
       setItems([]);
     });
@@ -388,6 +474,7 @@
       renderTabs();
       selectLib(0);
     }).catch(function (e) {
+      state.lastError = 'views: ' + (e && e.message ? e.message : e);
       log('load failed', e && e.message);
       unmount();
     });
@@ -533,6 +620,7 @@
   }
 
   function boot() {
+    ensureDebug();
     check();
     if (window.MutationObserver && document.body) {
       observer = new MutationObserver(queueCheck);

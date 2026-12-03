@@ -7,6 +7,8 @@
   --vh-radius: 14px;
   --vh-text: #f5f7fa;
   position: relative;
+  flex: 0 0 auto;
+  width: auto;
   height: 62vh;
   min-height: 360px;
   margin: 6px 12px 22px;
@@ -15,9 +17,42 @@
   background: #0b0e13;
   color: var(--vh-text);
   isolation: isolate;
+  z-index: 1;
   cursor: pointer;
   -webkit-user-select: none;
   user-select: none;
+}
+
+/* The element must never collapse when Emby's layout squeezes its parent. */
+#ves-home {
+  box-sizing: border-box;
+}
+
+#ves-home.is-empty {
+  background: #0b0e13;
+}
+
+#ves-home.is-empty .vh-body {
+  top: 50%;
+  right: 0;
+  bottom: auto;
+  left: 0;
+  max-width: none;
+  transform: translateY(-50%);
+  text-align: center;
+}
+
+#ves-home.is-empty .vh-title {
+  font-size: 20px;
+  font-weight: 600;
+  opacity: 0.72;
+}
+
+#ves-home.is-empty .vh-tabs,
+#ves-home.is-empty .vh-nav,
+#ves-home.is-empty .vh-dots,
+#ves-home.is-empty .vh-actions {
+  display: none;
 }
 
 #ves-home .vh-bd {
