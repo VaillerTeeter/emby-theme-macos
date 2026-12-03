@@ -27,13 +27,7 @@
   var FIELDS = 'Overview,Genres,ProductionYear,RunTimeTicks,CommunityRating,' +
     'OfficialRating,BackdropImageTags';
 
-  /* Anchors that only exist on Emby's home page. */
-  var ANCHORS = [
-    '.homeSectionsContainer',
-    '.homeSections',
-    '.page[data-type="home"]',
-    '[data-role="page"][data-type="home"]'
-  ];
+  /* Anchors are resolved at runtime by findAnchor(); nothing to declare here. */
 
   var SKELETON =
     '<div class="vh-bd vh-bd-a"></div>' +
@@ -89,14 +83,30 @@
     return (root || document).querySelector(sel);
   }
 
+  /* Emby 4.10 renders the home page from /web/home/home.html:
+       <div class="view ... withTabs">
+         <div class="tabContent ..." data-index="0"> ... sections ... </div>
+       </div>
+     Older builds used .homeSectionsContainer, kept as a fallback. */
   function findAnchor() {
-    for (var i = 0; i < ANCHORS.length; i++) {
-      try {
-        var el = document.querySelector(ANCHORS[i]);
-        if (el && el.parentNode) {
-          return { el: el, sel: ANCHORS[i] };
-        }
-      } catch (e) {}
+    var view = null;
+    try {
+      view = document.querySelector('.view.withTabs');
+    } catch (e) {}
+
+    if (view) {
+      var tab = view.querySelector('.tabContent[data-index="0"]');
+      if (tab) {
+        return { el: tab, sel: '.view.withTabs .tabContent[data-index="0"]' };
+      }
+    }
+
+    var legacy = null;
+    try {
+      legacy = document.querySelector('.homeSectionsContainer');
+    } catch (e) {}
+    if (legacy && legacy.parentNode) {
+      return { el: legacy, sel: '.homeSectionsContainer' };
     }
     return null;
   }
@@ -353,6 +363,11 @@
       unmount();
       return;
     }
+    if (state.views.length) {
+      renderTabs();
+      selectLib(0);
+      return;
+    }
     a.getCurrentUserId().then(function (uid) {
       state.uid = uid;
       return a.getJSON(a.getUrl('Users/' + uid + '/Views'));
@@ -447,7 +462,7 @@
     var root = document.createElement('section');
     root.id = 'ves-home';
     root.innerHTML = SKELETON;
-    anchor.el.parentNode.insertBefore(root, anchor.el);
+    anchor.el.insertBefore(root, anchor.el.firstChild);
 
     state.root = root;
     state.mounted = true;
@@ -475,9 +490,7 @@
     }
     state.root = null;
     state.mounted = false;
-    state.views = [];
     state.items = [];
-    state.cache = {};
     state.libIndex = 0;
     state.itemIndex = 0;
     state.layers = [];
