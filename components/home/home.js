@@ -441,7 +441,7 @@
     }
   }
 
-  function selectLib(i) {
+  function selectLib(i, tries) {
     if (!state.root || !state.views.length) {
       return;
     }
@@ -480,6 +480,20 @@
         }
       }
       var out = withBd.length ? withBd : withArt;
+      if (!out.length) {
+        /* Empty library: skip to the next one that has something to show. */
+        var tried = tries || {};
+        tried[i] = true;
+        for (var n = 1; n <= state.views.length; n++) {
+          var cand = (i + n) % state.views.length;
+          if (!tried[cand]) {
+            selectLib(cand, tried);
+            return;
+          }
+        }
+        setItems([]);
+        return;
+      }
       state.cache[view.Id] = out;
       setItems(out);
     }).catch(function (e) {
@@ -487,6 +501,17 @@
       log('items failed', e && e.message);
       setItems([]);
     });
+  }
+
+  /* Emby 4.10 returns the id synchronously (a string); older builds returned a
+     promise. Accept both so the chain never dies on .then is not a function. */
+  function currentUserId(a) {
+    try {
+      var id = a.getCurrentUserId();
+      return (id && typeof id.then === 'function') ? id : Promise.resolve(id);
+    } catch (e) {
+      return Promise.reject(e);
+    }
   }
 
   function load() {
@@ -501,7 +526,10 @@
       selectLib(0);
       return;
     }
-    a.getCurrentUserId().then(function (uid) {
+    currentUserId(a).then(function (uid) {
+      if (!uid) {
+        throw new Error('no current user');
+      }
       state.uid = uid;
       return a.getJSON(a.getUrl('Users/' + uid + '/Views'));
     }).then(function (res) {
