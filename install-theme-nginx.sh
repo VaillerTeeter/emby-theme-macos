@@ -9,6 +9,7 @@
 
 set -u
 
+VES_ROOT=$(cd "$(dirname "$0")" 2>/dev/null && pwd)
 VES_VERSION='0.1.0'
 
 TITLE_RULE='=================================================='
@@ -156,9 +157,12 @@ module_label() {
   esac
 }
 
-# Only the probe module is implemented in this milestone.
+# Modules that are actually implemented so far.
 module_available() {
-  [ "$1" = 'probe' ]
+  case "$1" in
+    probe|loading) return 0 ;;
+  esac
+  return 1
 }
 
 module_selected() {
@@ -989,12 +993,24 @@ JS
   return 0
 }
 
+stage_loading() {
+  _src="${VES_ROOT}/components/loading"
+  _dst="${WORKDIR}/stage/loading"
+  if [ ! -d "${_src}" ]; then
+    return 1
+  fi
+  mkdir -p "${_dst}" || return 1
+  cp -R "${_src}/." "${_dst}/" 2>/dev/null || return 1
+  return 0
+}
+
 stage_modules() {
   rm -rf "${WORKDIR}/stage"
   mkdir -p "${WORKDIR}/stage" || return 1
   for _m in ${SELECTED}; do
     case "${_m}" in
       probe) stage_probe || return 1 ;;
+      loading) stage_loading || return 1 ;;
       *) return 1 ;;
     esac
   done
@@ -1032,20 +1048,67 @@ install_assets() {
   printf '%s' "${_dest}"
 }
 
-# Single source of truth for the probe asset URL
-probe_asset_path() {
-  printf '/theme/%s/probe/probe.js' "${BUILD_ID}"
+# ---- per-module injection metadata ----------------------------------------
+marker_for() {
+  printf '<!--ves:%s-->' "$1"
+}
+
+marker_head_for() {
+  printf '<!--ves:%s-head-->' "$1"
+}
+
+module_head_tag() {
+  case "$1" in
+    loading)
+      printf '<link rel="stylesheet" href="/theme/%s/loading/loading.css">' "${BUILD_ID}"
+      ;;
+  esac
+}
+
+module_body_tag() {
+  case "$1" in
+    probe)
+      printf '<script src="/theme/%s/probe/probe.js" defer></script>' "${BUILD_ID}"
+      ;;
+    loading)
+      printf '<script src="/theme/%s/loading/loading.js" defer></script>' "${BUILD_ID}"
+      ;;
+  esac
+}
+
+module_verify_paths() {
+  case "$1" in
+    probe)
+      printf '/theme/%s/probe/probe.js\n' "${BUILD_ID}"
+      ;;
+    loading)
+      printf '/theme/%s/loading/loading.css\n' "${BUILD_ID}"
+      printf '/theme/%s/loading/loading.js\n' "${BUILD_ID}"
+      ;;
+  esac
 }
 
 snippet_sub_filters() {
+  # nginx keeps one rule per anchor: identical patterns replace each other, so
+  # every module's tags must be concatenated into a single replacement string.
+  _head=''
+  _body=''
   for _m in ${SELECTED}; do
-    case "${_m}" in
-      probe)
-        printf "    sub_filter '</body>' '<script src=\"%s\" defer></script>%s</body>';\n" \
-          "$(probe_asset_path)" "${PROBE_MARK}"
-        ;;
-    esac
+    _h=$(module_head_tag "${_m}")
+    if [ -n "${_h}" ]; then
+      _head="${_head}${_h}$(marker_head_for "${_m}")"
+    fi
+    _b=$(module_body_tag "${_m}")
+    if [ -n "${_b}" ]; then
+      _body="${_body}${_b}$(marker_for "${_m}")"
+    fi
   done
+  if [ -n "${_head}" ]; then
+    printf "    sub_filter '</head>' '%s</head>';\n" "${_head}"
+  fi
+  if [ -n "${_body}" ]; then
+    printf "    sub_filter '</body>' '%s</body>';\n" "${_body}"
+  fi
 }
 
 build_snippet() {
@@ -1258,42 +1321,115 @@ asset_probe() {
   fi
 }
 
+# Total theme markers of any module in the fetched body.
+count_any_marker() {
+  count_needle '<!--ves:' "${WORKDIR}/body.html"
+}
+
 VERIFY_CODE=''
 VERIFY_MARKERS=''
+VERIFY_MARKERS_OK=0
 VERIFY_APP=''
 VERIFY_ASSET_CODE=''
 VERIFY_ASSET_SIZE=''
+VERIFY_ASSET_FAIL=''
+VERIFY_ASSETS_OK=0
 VERIFY_OK=0
+
+# Every selected module must put its marker(s) into the entry document once.
+verify_markers() {
+  _ok=1
+  _n=0
+  for _m in ${SELECTED}; do
+    if [ -n "$(module_body_tag "${_m}")" ]; then
+      _n=$((_n + 1))
+      _c=$(count_needle "$(marker_for "${_m}")" "${WORKDIR}/body.html")
+      if [ "${_c}" != '1' ]; then
+        _ok=0
+      fi
+    fi
+    if [ -n "$(module_head_tag "${_m}")" ]; then
+      _n=$((_n + 1))
+      _c=$(count_needle "$(marker_head_for "${_m}")" "${WORKDIR}/body.html")
+      if [ "${_c}" != '1' ]; then
+        _ok=0
+      fi
+    fi
+  done
+  VERIFY_MARKERS="${_n}"
+  VERIFY_MARKERS_OK="${_ok}"
+}
+
+# Every asset a selected module injects must answer 200 with a non-zero size.
+verify_assets() {
+  VERIFY_ASSET_CODE='-'
+  VERIFY_ASSET_SIZE='-'
+  VERIFY_ASSET_FAIL=''
+  if [ -z "${BUILD_ID}" ]; then
+    VERIFY_ASSETS_OK=0
+    return 1
+  fi
+  _ok=1
+  _first=1
+  for _m in ${SELECTED}; do
+    while IFS= read -r _u; do
+      [ -n "${_u}" ] || continue
+      _a=$(asset_probe "${_u}")
+      _c=${_a%%|*}
+      _s=${_a#*|}
+      if [ "${_first}" = '1' ]; then
+        VERIFY_ASSET_CODE="${_c}"
+        VERIFY_ASSET_SIZE="${_s}"
+        _first=0
+      fi
+      if [ "${_c}" != '200' ]; then
+        _ok=0
+        if [ -z "${VERIFY_ASSET_FAIL}" ]; then
+          VERIFY_ASSET_FAIL="${_u}"
+        fi
+        continue
+      fi
+      case "${_s}" in
+        ''|*[!0-9]*)
+          _ok=0
+          if [ -z "${VERIFY_ASSET_FAIL}" ]; then
+            VERIFY_ASSET_FAIL="${_u}"
+          fi
+          ;;
+        *)
+          if [ "${_s}" -le 0 ]; then
+            _ok=0
+            if [ -z "${VERIFY_ASSET_FAIL}" ]; then
+              VERIFY_ASSET_FAIL="${_u}"
+            fi
+          fi
+          ;;
+      esac
+    done <<EOF
+$(module_verify_paths "${_m}")
+EOF
+  done
+  VERIFY_ASSETS_OK="${_ok}"
+  if [ "${_ok}" = '1' ]; then
+    return 0
+  fi
+  return 1
+}
 
 verify_live() {
   VERIFY_OK=0
   _res=$(http_probe "${ENTRY}")
   VERIFY_CODE=${_res%%|*}
   if [ "${VERIFY_CODE}" = '200' ]; then
-    VERIFY_MARKERS=$(count_needle "${PROBE_MARK}" "${WORKDIR}/body.html")
+    verify_markers
     VERIFY_APP=$(count_needle 'apploader.js' "${WORKDIR}/body.html")
   else
     VERIFY_MARKERS='-'
+    VERIFY_MARKERS_OK=0
     VERIFY_APP='-'
   fi
-  if [ -n "${BUILD_ID}" ]; then
-    _a=$(asset_probe "$(probe_asset_path)")
-    VERIFY_ASSET_CODE=${_a%%|*}
-    VERIFY_ASSET_SIZE=${_a#*|}
-  else
-    VERIFY_ASSET_CODE='-'
-    VERIFY_ASSET_SIZE='-'
-  fi
-  _size_ok=0
-  case "${VERIFY_ASSET_SIZE}" in
-    ''|*[!0-9]*) _size_ok=0 ;;
-    *)
-      if [ "${VERIFY_ASSET_SIZE}" -gt 0 ]; then
-        _size_ok=1
-      fi
-      ;;
-  esac
-  if [ "${VERIFY_MARKERS}" = '1' ] && [ "${VERIFY_ASSET_CODE}" = '200' ] && [ "${_size_ok}" = '1' ]; then
+  verify_assets || true
+  if [ "${VERIFY_CODE}" = '200' ] && [ "${VERIFY_MARKERS_OK}" = '1' ] && [ "${VERIFY_ASSETS_OK}" = '1' ]; then
     VERIFY_OK=1
   fi
 }
@@ -1956,8 +2092,8 @@ show_install_result() {
   section '校验结果'
   if [ "${VERIFY_OK}" = '1' ]; then
     _ttfb=$(verify_ttfb_ms)
-    result_line '注入标记' "${VERIFY_MARKERS}（期望 1）" 1
-    result_line '探针资源' "${VERIFY_ASSET_CODE} / ${VERIFY_ASSET_SIZE} B" 1
+    result_line '注入标记' "${VERIFY_MARKERS} 个" 1
+    result_line '资源文件' "${VERIFY_ASSET_CODE} / ${VERIFY_ASSET_SIZE} B" 1
     result_line '入口脚本' "apploader.js × ${VERIFY_APP}" 1
     result_line '注入耗时' "+${_ttfb} ms" 1
     printf '\n安装完成。\n'
@@ -1969,8 +2105,11 @@ show_install_result() {
     pause_return
     return 0
   fi
-  result_line '注入标记' "${VERIFY_MARKERS}（期望 1）" "$(bool_of "${VERIFY_MARKERS}" '1')"
-  result_line '探针资源' "${VERIFY_ASSET_CODE} / ${VERIFY_ASSET_SIZE} B" "$(bool_of "${VERIFY_ASSET_CODE}" '200')"
+  result_line '注入标记' "${VERIFY_MARKERS} 个" "${VERIFY_MARKERS_OK}"
+  result_line '资源文件' "${VERIFY_ASSET_CODE} / ${VERIFY_ASSET_SIZE} B" "${VERIFY_ASSETS_OK}"
+  if [ -n "${VERIFY_ASSET_FAIL}" ]; then
+    printf '  失败资源 : %s\n' "${VERIFY_ASSET_FAIL}"
+  fi
   result_line '入口脚本' "apploader.js × ${VERIFY_APP}" 1
   result_line '入口页面' "${VERIFY_CODE}" "$(bool_of "${VERIFY_CODE}" '200')"
   printf '\n配置已生效，但校验未通过。常见原因：浏览器或中间层缓存、入口路径不是 %s。\n' "${ENTRY}"
@@ -2088,7 +2227,7 @@ action_status() {
       else
         verify_live
         printf '  入口页面 : %s\n' "${ENTRY}"
-        result_line '注入标记' "${VERIFY_MARKERS}（期望 1）" "$(bool_of "${VERIFY_MARKERS}" '1')"
+        result_line '注入标记' "${VERIFY_MARKERS} 个" "${VERIFY_MARKERS_OK}"
         result_line '入口脚本' "apploader.js × ${VERIFY_APP}" 1
       fi
       ;;
@@ -2221,7 +2360,7 @@ run_uninstall() {
       _try=0
       while :; do
         verify_live
-        if [ "${VERIFY_MARKERS}" = '0' ]; then
+        if [ "$(count_any_marker)" = '0' ]; then
           break
         fi
         _try=$((_try + 1))
@@ -2230,7 +2369,8 @@ run_uninstall() {
         fi
         sleep 1
       done
-      result_line '注入标记' "${VERIFY_MARKERS}（期望 0）" "$(bool_of "${VERIFY_MARKERS}" '0')"
+      _left=$(count_any_marker)
+      result_line '注入标记' "${_left}（期望 0）" "$(bool_of "${_left}" '0')"
       result_line '入口脚本' "apploader.js × ${VERIFY_APP}" 1
     fi
   else
