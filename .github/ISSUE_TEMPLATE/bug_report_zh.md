@@ -31,9 +31,11 @@ assignees: ''
 
 ## 环境信息
 
-- 操作系统：[如 Windows 11 / macOS 14 / Ubuntu 22.04]
-- 浏览器/运行时：[如 Chrome 120 / Node.js 20]
-- 版本：[如 v1.0.0]
+- Emby 版本：[如 4.10.2.0]
+- 主题 build_id：[安装器「2) 查看状态」里可看到，如 3f53f4ee]
+- 已安装模块：[probe / loading / home]
+- nginx 部署方式：[本机安装 / Docker 容器]
+- 浏览器：[如 Chrome 131 / Safari 18]
 
 ## 附加信息
 

@@ -15,7 +15,6 @@
   "htmlWhitespaceSensitivity": "css",
   "proseWrap": "preserve",
   "singleAttributePerLine": false,
-  "vueIndentScriptAndStyle": true,
   "overrides": [
     {
       "files": "*.json",

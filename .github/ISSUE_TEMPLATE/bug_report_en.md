@@ -31,9 +31,11 @@ assignees: ''
 
 ## Environment
 
-- OS: [e.g. Windows 11 / macOS 14 / Ubuntu 22.04]
-- Browser/Runtime: [e.g. Chrome 120 / Node.js 20]
-- Version: [e.g. v1.0.0]
+- Emby version: [e.g. 4.10.2.0]
+- Theme build_id: [installer menu item 2 (status), e.g. 3f53f4ee]
+- Installed modules: [probe / loading / home]
+- nginx deployment: [native install / Docker container]
+- Browser: [e.g. Chrome 131 / Safari 18]
 
 ## Additional Context
 

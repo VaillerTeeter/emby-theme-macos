@@ -9,6 +9,9 @@
 # Logs
 *.log
 
+# PR body drafts (see CONTRIBUTING.md and .clinerules/git-workflow.md)
+tmp/
+
 # macOS
 .DS_Store
 

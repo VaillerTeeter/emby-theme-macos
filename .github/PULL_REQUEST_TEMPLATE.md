@@ -32,7 +32,7 @@
 <!-- Describe how you tested these changes -->
 
 - [ ] 已在本地测试 / Tested locally
-- [ ] 已添加/更新单元测试 / Added or updated unit tests
+- [ ] 已跑过安装器的校验与卸载流程 / Ran the installer's verify and uninstall flow
 - [ ] 已在以下环境验证 / Verified in the following environments:
   - 描述环境 / Specify environment
 

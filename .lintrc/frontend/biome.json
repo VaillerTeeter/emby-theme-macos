@@ -310,19 +310,5 @@
     "linter": {
       "enabled": true
     }
-  },
-
-  "overrides": [
-    {
-      "include": ["*.test.ts", "*.test.tsx", "*.spec.ts", "*.spec.tsx"],
-      "linter": {
-        "rules": {
-          "suspicious": {
-            "noConsole": "off",
-            "noConsoleLog": "off"
-          }
-        }
-      }
-    }
-  ]
+  }
 }

@@ -2,10 +2,6 @@
   // 显式声明远程 JSON Schema，避免 VS Code JSON 语言服务器报"不受信任"警告
   "json.schemas": [
     {
-      "url": "https://unpkg.com/knip@5/schema.json",
-      "fileMatch": [".lintrc/frontend/knip.json"]
-    },
-    {
       "url": "https://raw.githubusercontent.com/streetsidesoftware/cspell/main/packages/cspell-types/cspell.schema.json",
       "fileMatch": [".lintrc/general/cspell.json"]
     }
@@ -96,7 +92,7 @@
 
   // ESLint — 指向非标准路径的配置文件（eslint@8 旧版 eslintrc 格式）
   "eslint.options": {
-    "overrideConfigFile": ".lintrc/frontend/typescript/.eslintrc-ts.json"
+    "overrideConfigFile": ".lintrc/frontend/javascript/.eslintrc-js.json"
   },
   // 仅对 TS/JS/TSX 文件启用 ESLint（避免对其他语言误报）
   "eslint.validate": [
@@ -213,8 +209,5 @@
   "[vue]": {
     "editor.defaultFormatter": "Vue.volar",
     "editor.formatOnSave": true
-  },
-  "rust-analyzer.rustfmt.overrideCommand": [
-    "rustfmt", "+nightly", "--config-path", ".lintrc/backend/rust/rustfmt.toml", "--edition", "2021"
-  ]
+  }
 }

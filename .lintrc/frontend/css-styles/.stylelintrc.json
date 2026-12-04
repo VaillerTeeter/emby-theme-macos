@@ -1,6 +1,5 @@
 {
   "extends": ["stylelint-config-standard", "stylelint-config-recess-order"],
-  "plugins": ["stylelint-scss"],
   "rules": {
     "alpha-value-notation": ["percentage", { "exceptProperties": ["opacity"] }],
     "color-function-notation": "modern",
@@ -90,35 +89,6 @@
       "cm",
       "mm",
       "in"
-    ],
-    "scss/no-duplicate-mixins": true,
-    "scss/no-global-function-names": true,
-    "scss/selector-no-redundant-nesting-selector": true,
-    "scss/dollar-variable-pattern": "^[a-z][a-z0-9-]*$",
-    "scss/at-mixin-pattern": "^[a-z][a-z0-9-]*$",
-    "scss/at-function-pattern": "^[a-z][a-z0-9-]*$",
-    "scss/percent-placeholder-pattern": "^[a-z][a-z0-9-]*$",
-    "scss/no-unused-private-members": true,
-    "scss/at-use-no-unnamespaced": true,
-    "scss/load-no-partial-leading-underscore": true,
-    "scss/no-duplicate-dollar-variables": true,
-    "scss/operator-no-unspaced": true,
-    "scss/at-rule-no-unknown": true,
-    "scss/comment-no-empty": true,
-    "scss/declaration-nested-properties": "never"
-  },
-  "overrides": [
-    {
-      "files": ["**/*.scss"],
-      "customSyntax": "postcss-scss"
-    },
-    {
-      "files": ["**/*.less"],
-      "customSyntax": "postcss-less"
-    },
-    {
-      "files": ["**/*.vue"],
-      "customSyntax": "postcss-html"
-    }
-  ]
+    ]
+  }
 }

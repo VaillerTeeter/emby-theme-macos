@@ -4,7 +4,7 @@
 #  emby-theme-macos installer
 #
 #  Interactive, menu driven, accepts no command-line arguments.
-#  UI specification: docs/menu.md
+#  UI specification: .github/docs/menu.md
 # =============================================================================
 
 set -u
