@@ -9,7 +9,7 @@
 
 set -u
 
-VES_ROOT=$(cd "$(dirname "$0")" 2>/dev/null && pwd)
+VES_ROOT=$(cd "$(dirname "$0")" 2> /dev/null && pwd)
 VES_VERSION='0.1.0'
 
 TITLE_RULE='=================================================='
@@ -103,7 +103,7 @@ pause_return() {
 # 2. Small helpers
 # -----------------------------------------------------------------------------
 have() {
-  command -v "$1" >/dev/null 2>&1
+  command -v "$1" > /dev/null 2>&1
 }
 
 is_root() {
@@ -120,12 +120,12 @@ hash8() {
   _f="$1"
   _h=''
   if have sha256sum; then
-    _h=$(sha256sum "${_f}" 2>/dev/null | cut -c1-8)
+    _h=$(sha256sum "${_f}" 2> /dev/null | cut -c1-8)
   elif have shasum; then
-    _h=$(shasum -a 256 "${_f}" 2>/dev/null | cut -c1-8)
+    _h=$(shasum -a 256 "${_f}" 2> /dev/null | cut -c1-8)
   fi
   if [ -z "${_h}" ]; then
-    _h=$(cksum "${_f}" 2>/dev/null | cut -d' ' -f1)
+    _h=$(cksum "${_f}" 2> /dev/null | cut -d' ' -f1)
   fi
   printf '%s' "${_h:-00000000}"
 }
@@ -202,7 +202,7 @@ read_line() {
     return 1
   fi
   case "${INPUT}" in
-    q|Q)
+    q | Q)
       return 1
       ;;
   esac
@@ -212,10 +212,10 @@ read_line() {
 resolve_path() {
   _p="$1"
   if have realpath; then
-    realpath "${_p}" 2>/dev/null && return 0
+    realpath "${_p}" 2> /dev/null && return 0
   fi
   if have readlink; then
-    _r=$(readlink -f "${_p}" 2>/dev/null)
+    _r=$(readlink -f "${_p}" 2> /dev/null)
     if [ -n "${_r}" ]; then
       printf '%s' "${_r}"
       return 0
@@ -233,9 +233,9 @@ atomic_write() {
     return 1
   fi
   if [ -e "${_dest}" ]; then
-    chmod --reference="${_dest}" "${_tmp}" 2>/dev/null || true
+    chmod --reference="${_dest}" "${_tmp}" 2> /dev/null || true
   fi
-  mv -f "${_tmp}" "${_dest}" 2>/dev/null || {
+  mv -f "${_tmp}" "${_dest}" 2> /dev/null || {
     rm -f "${_tmp}"
     return 1
   }
@@ -246,18 +246,18 @@ atomic_write() {
 backup_file() {
   _src="$1"
   _dir="$2"
-  mkdir -p "${_dir}" 2>/dev/null || return 1
+  mkdir -p "${_dir}" 2> /dev/null || return 1
   _dst="${_dir}/$(basename "${_src}").$(now_stamp)"
-  cp -p "${_src}" "${_dst}" 2>/dev/null || return 1
+  cp -p "${_src}" "${_dst}" 2> /dev/null || return 1
   printf '%s' "${_dst}"
 }
 
 # -----------------------------------------------------------------------------
 # 5. nginx runner
 # -----------------------------------------------------------------------------
-RUNNER=''          # native | docker
+RUNNER='' # native | docker
 NGX_CONTAINER=''
-CONF_IN_NGINX=''   # path as seen by nginx (container path when docker)
+CONF_IN_NGINX='' # path as seen by nginx (container path when docker)
 
 NGINX_BIN=''
 
@@ -274,7 +274,7 @@ nginx_test_text() {
 nginx_reload_text() {
   if [ "${RUNNER}" = 'docker' ]; then
     printf 'docker exec %s nginx -s reload' "${NGX_CONTAINER}"
-  elif have systemctl && systemctl is-active --quiet nginx 2>/dev/null; then
+  elif have systemctl && systemctl is-active --quiet nginx 2> /dev/null; then
     printf 'systemctl reload nginx'
   elif [ -n "${NGINX_BIN}" ]; then
     printf '%s -s reload' "${NGINX_BIN}"
@@ -285,30 +285,30 @@ nginx_reload_text() {
 
 run_nginx_test() {
   if [ "${RUNNER}" = 'docker' ]; then
-    docker exec "${NGX_CONTAINER}" nginx -t >"${WORKDIR}/nginx-t.log" 2>&1
+    docker exec "${NGX_CONTAINER}" nginx -t > "${WORKDIR}/nginx-t.log" 2>&1
     return $?
   fi
   if [ -z "${NGINX_BIN}" ]; then
-    printf 'nginx: executable not found on this host\n' >"${WORKDIR}/nginx-t.log" 2>&1
+    printf 'nginx: executable not found on this host\n' > "${WORKDIR}/nginx-t.log" 2>&1
     return 1
   fi
-  "${NGINX_BIN}" -t >"${WORKDIR}/nginx-t.log" 2>&1
+  "${NGINX_BIN}" -t > "${WORKDIR}/nginx-t.log" 2>&1
 }
 
 run_nginx_reload() {
   if [ "${RUNNER}" = 'docker' ]; then
-    docker exec "${NGX_CONTAINER}" nginx -s reload >"${WORKDIR}/nginx-reload.log" 2>&1
+    docker exec "${NGX_CONTAINER}" nginx -s reload > "${WORKDIR}/nginx-reload.log" 2>&1
     return $?
   fi
-  if have systemctl && systemctl is-active --quiet nginx 2>/dev/null; then
-    systemctl reload nginx >"${WORKDIR}/nginx-reload.log" 2>&1
+  if have systemctl && systemctl is-active --quiet nginx 2> /dev/null; then
+    systemctl reload nginx > "${WORKDIR}/nginx-reload.log" 2>&1
     return $?
   fi
   if [ -z "${NGINX_BIN}" ]; then
-    printf 'nginx: executable not found on this host\n' >"${WORKDIR}/nginx-reload.log" 2>&1
+    printf 'nginx: executable not found on this host\n' > "${WORKDIR}/nginx-reload.log" 2>&1
     return 1
   fi
-  "${NGINX_BIN}" -s reload >"${WORKDIR}/nginx-reload.log" 2>&1
+  "${NGINX_BIN}" -s reload > "${WORKDIR}/nginx-reload.log" 2>&1
 }
 
 # Absolute path of a host nginx binary. Container processes must not count:
@@ -316,14 +316,14 @@ run_nginx_reload() {
 resolve_nginx_bin() {
   NGINX_BIN=''
   if have nginx; then
-    NGINX_BIN=$(command -v nginx 2>/dev/null)
+    NGINX_BIN=$(command -v nginx 2> /dev/null)
     if [ -n "${NGINX_BIN}" ]; then
       return 0
     fi
   fi
   # ps + grep keeps working on hosts without pgrep (busybox, minimal images).
   # shellcheck disable=SC2009
-  _ps=$(ps -eo args= 2>/dev/null | grep 'nginx: master process' | grep -v grep | head -n 5)
+  _ps=$(ps -eo args= 2> /dev/null | grep 'nginx: master process' | grep -v grep | head -n 5)
   if [ -n "${_ps}" ]; then
     while IFS= read -r _line; do
       _cand=${_line##*master process }
@@ -336,7 +336,7 @@ resolve_nginx_bin() {
           fi
           ;;
       esac
-    done <<EOF
+    done << EOF
 ${_ps}
 EOF
   fi
@@ -353,22 +353,22 @@ EOF
 # Containers that look like nginx: image name match, or a published :443.
 nginx_containers() {
   have docker || return 1
-  _all=$(docker ps --format '{{.Names}}|{{.Image}}|{{.Ports}}' 2>/dev/null)
+  _all=$(docker ps --format '{{.Names}}|{{.Image}}|{{.Ports}}' 2> /dev/null)
   [ -n "${_all}" ] || return 1
   while IFS='|' read -r _cn _ci _cp; do
     [ -n "${_cn}" ] || continue
     case "${_ci}" in
-      *nginx*|*Nginx*|*NGINX*)
+      *nginx* | *Nginx* | *NGINX*)
         printf '%s|%s|%s\n' "${_cn}" "${_ci}" "${_cp}"
         continue
         ;;
     esac
     case "${_cp}" in
-      *:443-*|*:443,*)
+      *:443-* | *:443,*)
         printf '%s|%s|%s\n' "${_cn}" "${_ci}" "${_cp}"
         ;;
     esac
-  done <<EOF
+  done << EOF
 ${_all}
 EOF
 }
@@ -386,12 +386,12 @@ _pick_container() {
   _hit=''
   while IFS='|' read -r _cn _ci _cp; do
     case "${_cp}" in
-      *:443-*|*:443,*)
+      *:443-* | *:443,*)
         _hit="${_cn}"
         break
         ;;
     esac
-  done <<EOF
+  done << EOF
 ${_cands}
 EOF
   if [ -n "${_hit}" ]; then
@@ -404,13 +404,13 @@ EOF
 listening_443() {
   _l=''
   if have ss; then
-    _l=$(ss -ltnp 2>/dev/null | grep -E ':443[[:space:]]' | head -n 1)
+    _l=$(ss -ltnp 2> /dev/null | grep -E ':443[[:space:]]' | head -n 1)
   fi
   if [ -z "${_l}" ] && have netstat; then
-    _l=$(netstat -ltnp 2>/dev/null | grep -E ':443[[:space:]]' | head -n 1)
+    _l=$(netstat -ltnp 2> /dev/null | grep -E ':443[[:space:]]' | head -n 1)
   fi
   if [ -z "${_l}" ] && have lsof; then
-    _l=$(lsof -nP -iTCP:443 -sTCP:LISTEN 2>/dev/null | tail -n +2 | head -n 1)
+    _l=$(lsof -nP -iTCP:443 -sTCP:LISTEN 2> /dev/null | tail -n +2 | head -n 1)
   fi
   printf '%s' "${_l}"
 }
@@ -471,7 +471,7 @@ detect_runner() {
 container_path_for() {
   _host="$1"
   _out=''
-  _mounts=$(docker inspect -f '{{range .Mounts}}{{.Source}}|{{.Destination}}{{"\n"}}{{end}}' "${NGX_CONTAINER}" 2>/dev/null)
+  _mounts=$(docker inspect -f '{{range .Mounts}}{{.Source}}|{{.Destination}}{{"\n"}}{{end}}' "${NGX_CONTAINER}" 2> /dev/null)
   while IFS='|' read -r _src _dst; do
     [ -n "${_src}" ] || continue
     case "${_host}" in
@@ -484,7 +484,7 @@ container_path_for() {
         break
         ;;
     esac
-  done <<EOF
+  done << EOF
 ${_mounts}
 EOF
   printf '%s' "${_out}"
@@ -652,10 +652,16 @@ block_scheme() {
   _i="$1"
   _l="${B_LISTEN[${_i}]:-}"
   case "${_l}" in
-    *ssl*) printf 'https'; return 0 ;;
+    *ssl*)
+      printf 'https'
+      return 0
+      ;;
   esac
   case "${_l}" in
-    *443*) printf 'https'; return 0 ;;
+    *443*)
+      printf 'https'
+      return 0
+      ;;
   esac
   printf 'http'
 }
@@ -664,7 +670,7 @@ block_host() {
   _i="$1"
   _n="${B_NAME[${_i}]:-}"
   case "${_n}" in
-    ''|'_'|'localhost') printf '127.0.0.1' ;;
+    '' | '_' | 'localhost') printf '127.0.0.1' ;;
     *) printf '%s' "${_n}" ;;
   esac
 }
@@ -689,7 +695,7 @@ block_port() {
     esac
     [ -n "${_first}" ] || _first="${_tok}"
     case "${_tok}" in
-      *ssl*|*443*)
+      *ssl* | *443*)
         _pick="${_tok}"
         break
         ;;
@@ -731,8 +737,8 @@ port_suffix() {
 block_name_real() {
   _n="${B_NAME[$1]:-}"
   case "${_n}" in
-    ''|'_'|'localhost') printf '' ;;
-    \*.*|~*) printf '' ;;
+    '' | '_' | 'localhost') printf '' ;;
+    \*.* | ~*) printf '' ;;
     *) printf '%s' "${_n}" ;;
   esac
 }
@@ -754,7 +760,7 @@ block_literal_ip() {
     esac
     _addr=${_tok%%[!0-9.]*}
     case "${_addr}" in
-      ''|'0.0.0.0'|127.*) continue ;;
+      '' | '0.0.0.0' | 127.*) continue ;;
       *.*.*.*)
         printf '%s' "${_addr}"
         return 0
@@ -812,10 +818,10 @@ probe_once() {
   : > "${WORKDIR}/body.html"
   if [ -n "${_h}" ]; then
     curl -sS -k -m 6 -H "Host: ${_h}" -o "${WORKDIR}/body.html" \
-      -w '%{http_code}|%{content_type}' "${_u}" 2>/dev/null || printf '000|'
+      -w '%{http_code}|%{content_type}' "${_u}" 2> /dev/null || printf '000|'
   else
     curl -sS -k -m 6 -o "${WORKDIR}/body.html" \
-      -w '%{http_code}|%{content_type}' "${_u}" 2>/dev/null || printf '000|'
+      -w '%{http_code}|%{content_type}' "${_u}" 2> /dev/null || printf '000|'
   fi
 }
 
@@ -833,7 +839,7 @@ detect_base_for() {
   while IFS='|' read -r _base _hdr; do
     [ -n "${_base}" ] || continue
     _r=$(probe_once "${_base}${_path}" "${_hdr}")
-    if [ "${_r%%|*}" = '200' ] && grep -q '</body>' "${WORKDIR}/body.html" 2>/dev/null; then
+    if [ "${_r%%|*}" = '200' ] && grep -q '</body>' "${WORKDIR}/body.html" 2> /dev/null; then
       PROBE_BASE="${_base}"
       PROBE_HDR="${_hdr}"
       return 0
@@ -852,7 +858,7 @@ detect_entry() {
       _code=${_r%%|*}
       printf '  %-48s %s\n' "${_base}${_p}" "${_code}" >> "${_log}"
       if [ "${_code}" = '200' ]; then
-        if grep -q '</body>' "${WORKDIR}/body.html" 2>/dev/null; then
+        if grep -q '</body>' "${WORKDIR}/body.html" 2> /dev/null; then
           ENTRY="${_p}"
           PROBE_BASE="${_base}"
           PROBE_HDR="${_hdr}"
@@ -886,7 +892,7 @@ nginx_conf_root() {
 host_path_for() {
   _ctr="$1"
   _out=''
-  _mounts=$(docker inspect -f '{{range .Mounts}}{{.Source}}|{{.Destination}}{{"\n"}}{{end}}' "${NGX_CONTAINER}" 2>/dev/null)
+  _mounts=$(docker inspect -f '{{range .Mounts}}{{.Source}}|{{.Destination}}{{"\n"}}{{end}}' "${NGX_CONTAINER}" 2> /dev/null)
   while IFS='|' read -r _src _dst; do
     [ -n "${_dst}" ] || continue
     case "${_ctr}" in
@@ -899,7 +905,7 @@ host_path_for() {
         break
         ;;
     esac
-  done <<EOF
+  done << EOF
 ${_mounts}
 EOF
   printf '%s' "${_out}"
@@ -930,12 +936,12 @@ pick_home() {
   HOME_DIR=''
   while IFS= read -r _cand; do
     [ -n "${_cand}" ] || continue
-    mkdir -p "${_cand}" 2>/dev/null || continue
+    mkdir -p "${_cand}" 2> /dev/null || continue
     _probe="${_cand}/zz-ves-probe.conf"
-    printf 'location ^~ /__ves_probe__/ { return 404; }\n' > "${_probe}" 2>/dev/null || continue
+    printf 'location ^~ /__ves_probe__/ { return 404; }\n' > "${_probe}" 2> /dev/null || continue
     if [ "${RUNNER}" = 'docker' ]; then
       _ctr=$(container_path_for "${_probe}")
-      if [ -z "${_ctr}" ] || ! docker exec "${NGX_CONTAINER}" test -f "${_ctr}" 2>/dev/null; then
+      if [ -z "${_ctr}" ] || ! docker exec "${NGX_CONTAINER}" test -f "${_ctr}" 2> /dev/null; then
         rm -f "${_probe}"
         continue
       fi
@@ -958,7 +964,7 @@ pick_home() {
 # -----------------------------------------------------------------------------
 stage_probe() {
   mkdir -p "${WORKDIR}/stage/probe" || return 1
-  cat > "${WORKDIR}/stage/probe/probe.js" <<'JS'
+  cat > "${WORKDIR}/stage/probe/probe.js" << 'JS'
 (function () {
   var el = document.currentScript;
   var id = '';
@@ -983,7 +989,7 @@ stage_loading() {
     return 1
   fi
   mkdir -p "${_dst}" || return 1
-  cp -R "${_src}/." "${_dst}/" 2>/dev/null || return 1
+  cp -R "${_src}/." "${_dst}/" 2> /dev/null || return 1
   return 0
 }
 
@@ -994,7 +1000,7 @@ stage_home() {
     return 1
   fi
   mkdir -p "${_dst}" || return 1
-  cp -R "${_src}/." "${_dst}/" 2>/dev/null || return 1
+  cp -R "${_src}/." "${_dst}/" 2> /dev/null || return 1
   return 0
 }
 
@@ -1031,12 +1037,12 @@ install_assets() {
   _tmp="${_dest}.tmp.$$"
   rm -rf "${_tmp}"
   mkdir -p "${_tmp}" || return 1
-  if ! cp -R "${WORKDIR}/stage/." "${_tmp}/" 2>/dev/null; then
+  if ! cp -R "${WORKDIR}/stage/." "${_tmp}/" 2> /dev/null; then
     rm -rf "${_tmp}"
     return 1
   fi
   rm -rf "${_dest}"
-  if ! mv "${_tmp}" "${_dest}" 2>/dev/null; then
+  if ! mv "${_tmp}" "${_dest}" 2> /dev/null; then
     rm -rf "${_tmp}"
     return 1
   fi
@@ -1179,14 +1185,14 @@ marker_range() {
   awk -v b="${MARK_BEGIN}" -v e="${MARK_END}" '
     index($0, b) { s = NR }
     index($0, e) { if (s) { print s " " NR; exit } }
-  ' "${REAL_CONF}" 2>/dev/null
+  ' "${REAL_CONF}" 2> /dev/null
 }
 
 snippet_meta() {
   _f="$1"
   _k="$2"
   [ -f "${_f}" ] || return 1
-  sed -n "s/^# ${_k}: *//p" "${_f}" 2>/dev/null | head -n 1
+  sed -n "s/^# ${_k}: *//p" "${_f}" 2> /dev/null | head -n 1
 }
 
 detect_state() {
@@ -1236,13 +1242,13 @@ detect_state() {
 match_eof() {
   _orig="$1"
   _file="$2"
-  if [ -n "$(tail -c 1 "${_orig}" 2>/dev/null)" ]; then
-    _sz=$(wc -c < "${_file}" 2>/dev/null | tr -d ' ')
+  if [ -n "$(tail -c 1 "${_orig}" 2> /dev/null)" ]; then
+    _sz=$(wc -c < "${_file}" 2> /dev/null | tr -d ' ')
     case "${_sz}" in
-      ''|*[!0-9]*) return 0 ;;
+      '' | *[!0-9]*) return 0 ;;
     esac
     if [ "${_sz}" -gt 1 ]; then
-      head -c $((_sz - 1)) "${_file}" > "${_file}.eof" 2>/dev/null && mv -f "${_file}.eof" "${_file}"
+      head -c $((_sz - 1)) "${_file}" > "${_file}.eof" 2> /dev/null && mv -f "${_file}.eof" "${_file}"
     fi
   fi
   return 0
@@ -1262,13 +1268,13 @@ insert_include() {
       print "    " e
     }
     { print }
-  ' "${_conf}" > "${_tmp}" 2>/dev/null; then
+  ' "${_conf}" > "${_tmp}" 2> /dev/null; then
     rm -f "${_tmp}"
     return 1
   fi
   match_eof "${_conf}" "${_tmp}"
-  chmod --reference="${_conf}" "${_tmp}" 2>/dev/null || chmod 644 "${_tmp}" 2>/dev/null || true
-  if ! mv -f "${_tmp}" "${_conf}" 2>/dev/null; then
+  chmod --reference="${_conf}" "${_tmp}" 2> /dev/null || chmod 644 "${_tmp}" 2> /dev/null || true
+  if ! mv -f "${_tmp}" "${_conf}" 2> /dev/null; then
     rm -f "${_tmp}"
     return 1
   fi
@@ -1283,13 +1289,13 @@ remove_include() {
     index($0, b) { skip = 1 }
     skip == 0 { print }
     index($0, e) { skip = 0 }
-  ' "${_conf}" > "${_tmp}" 2>/dev/null; then
+  ' "${_conf}" > "${_tmp}" 2> /dev/null; then
     rm -f "${_tmp}"
     return 1
   fi
   match_eof "${_conf}" "${_tmp}"
-  chmod --reference="${_conf}" "${_tmp}" 2>/dev/null || chmod 644 "${_tmp}" 2>/dev/null || true
-  if ! mv -f "${_tmp}" "${_conf}" 2>/dev/null; then
+  chmod --reference="${_conf}" "${_tmp}" 2> /dev/null || chmod 644 "${_tmp}" 2> /dev/null || true
+  if ! mv -f "${_tmp}" "${_conf}" 2> /dev/null; then
     rm -f "${_tmp}"
     return 1
   fi
@@ -1322,10 +1328,10 @@ asset_probe() {
   fi
   if [ -n "${PROBE_HDR}" ]; then
     curl -sS -k -m 10 -H "Host: ${PROBE_HDR}" -o /dev/null \
-      -w '%{http_code}|%{size_download}' "${PROBE_BASE}$1" 2>/dev/null
+      -w '%{http_code}|%{size_download}' "${PROBE_BASE}$1" 2> /dev/null
   else
     curl -sS -k -m 10 -o /dev/null \
-      -w '%{http_code}|%{size_download}' "${PROBE_BASE}$1" 2>/dev/null
+      -w '%{http_code}|%{size_download}' "${PROBE_BASE}$1" 2> /dev/null
   fi
 }
 
@@ -1398,7 +1404,7 @@ verify_assets() {
         continue
       fi
       case "${_s}" in
-        ''|*[!0-9]*)
+        '' | *[!0-9]*)
           _ok=0
           if [ -z "${VERIFY_ASSET_FAIL}" ]; then
             VERIFY_ASSET_FAIL="${_u}"
@@ -1413,7 +1419,7 @@ verify_assets() {
           fi
           ;;
       esac
-    done <<EOF
+    done << EOF
 $(module_verify_paths "${_m}")
 EOF
   done
@@ -1528,7 +1534,7 @@ derive_all() {
         _bs="${B_START[${_i}]:-}"
         _be="${B_END[${_i}]:-}"
         if [ -n "${_bs}" ] && [ -n "${_be}" ]; then
-          if [ "${_ms}" -ge "${_bs}" ] 2>/dev/null && [ "${_ms}" -le "${_be}" ] 2>/dev/null; then
+          if [ "${_ms}" -ge "${_bs}" ] 2> /dev/null && [ "${_ms}" -le "${_be}" ] 2> /dev/null; then
             BLOCK_IDX="${_i}"
             break
           fi
@@ -1595,7 +1601,7 @@ derive_all() {
   _pp="${B_PROXY[${BLOCK_IDX}]:-}"
   case "${_pp}" in
     *'$'*) return 10 ;;
-    http://*|https://*) ;;
+    http://* | https://*) ;;
     *) return 10 ;;
   esac
   _rest=${_pp#*://}
@@ -1668,7 +1674,7 @@ ask_block() {
       return 1
     fi
     case "${INPUT}" in
-      ''|*[!0-9]*) continue ;;
+      '' | *[!0-9]*) continue ;;
     esac
     if [ "${INPUT}" -ge 1 ] && [ "${INPUT}" -le "${_n}" ]; then
       BLOCK_IDX=$(printf '%s' "${PROXY_BLOCK_CANDIDATES}" | awk -v k="${INPUT}" '{print $k}')
@@ -1712,7 +1718,7 @@ ask_runner() {
         while IFS='|' read -r _nm _img _ports; do
           printf '  %s) %s  (%s)\n' "${_i}" "${_nm}" "${_img}"
           _i=$((_i + 1))
-        done <<EOF
+        done << EOF
 ${_cands}
 EOF
         printf '\n请输入序号 [1-%s]:' "${_n}"
@@ -1720,7 +1726,7 @@ EOF
           return 1
         fi
         case "${INPUT}" in
-          ''|*[!0-9]*) continue ;;
+          '' | *[!0-9]*) continue ;;
         esac
         if [ "${INPUT}" -ge 1 ] && [ "${INPUT}" -le "${_n}" ]; then
           NGX_CONTAINER=$(printf '%s\n' "${_cands}" | sed -n "${INPUT}p" | cut -d'|' -f1)
@@ -1752,11 +1758,11 @@ ask_entry() {
       return 1
     fi
     case "${INPUT}" in
-      http://*|https://*)
+      http://* | https://*)
         _u="${INPUT}"
         _r=$(probe_once "${_u}" '')
         _code=${_r%%|*}
-        if [ "${_code}" = '200' ] && grep -q '</body>' "${WORKDIR}/body.html" 2>/dev/null; then
+        if [ "${_code}" = '200' ] && grep -q '</body>' "${WORKDIR}/body.html" 2> /dev/null; then
           _base=$(printf '%s' "${_u}" | sed -e 's#^\(https\?://[^/]*\).*#\1#')
           _path=$(printf '%s' "${_u}" | sed -e 's#^https\?://[^/]*##')
           [ -n "${_path}" ] || _path='/'
@@ -1775,7 +1781,7 @@ ask_entry() {
           [ -n "${_base}" ] || continue
           _r=$(probe_once "${_base}${INPUT}" "${_hdr}")
           _code=${_r%%|*}
-          if [ "${_code}" = '200' ] && grep -q '</body>' "${WORKDIR}/body.html" 2>/dev/null; then
+          if [ "${_code}" = '200' ] && grep -q '</body>' "${WORKDIR}/body.html" 2> /dev/null; then
             PROBE_BASE="${_base}"
             PROBE_HDR="${_hdr}"
             ENTRY="${INPUT}"
@@ -1820,19 +1826,19 @@ ask_home() {
         continue
         ;;
     esac
-    if ! mkdir -p "${_dir}" 2>/dev/null; then
+    if ! mkdir -p "${_dir}" 2> /dev/null; then
       printf '\n无法创建目录。\n'
       pause_return
       continue
     fi
-    if ! printf 'location ^~ /__ves_probe__/ { return 404; }\n' > "${_dir}/zz-ves-probe.conf" 2>/dev/null; then
+    if ! printf 'location ^~ /__ves_probe__/ { return 404; }\n' > "${_dir}/zz-ves-probe.conf" 2> /dev/null; then
       printf '\n目录不可写。\n'
       pause_return
       continue
     fi
     if [ "${RUNNER}" = 'docker' ]; then
       _ctr=$(container_path_for "${_dir}/zz-ves-probe.conf")
-      if [ -z "${_ctr}" ] || ! docker exec "${NGX_CONTAINER}" test -f "${_ctr}" 2>/dev/null; then
+      if [ -z "${_ctr}" ] || ! docker exec "${NGX_CONTAINER}" test -f "${_ctr}" 2> /dev/null; then
         rm -f "${_dir}/zz-ves-probe.conf"
         printf '\n容器看不到该目录。\n'
         pause_return
@@ -1899,7 +1905,7 @@ nginx_error_any() {
     return 0
   fi
   if [ -s "${WORKDIR}/nginx-t.log" ]; then
-    grep -v 'syntax is ok' "${WORKDIR}/nginx-t.log" 2>/dev/null | tail -n 3
+    grep -v 'syntax is ok' "${WORKDIR}/nginx-t.log" 2> /dev/null | tail -n 3
   fi
 }
 
@@ -1911,24 +1917,24 @@ BACKUP_PATH=''
 install_rollback() {
   section '失败处理'
   if [ -n "${BACKUP_PATH}" ] && [ -f "${BACKUP_PATH}" ]; then
-    if cp -p "${BACKUP_PATH}" "${REAL_CONF}" 2>/dev/null; then
+    if cp -p "${BACKUP_PATH}" "${REAL_CONF}" 2> /dev/null; then
       printf '  已恢复备份     : %s\n' "${BACKUP_PATH}"
     fi
   fi
   if [ -n "${SNIPPET_PATH}" ] && [ -f "${SNIPPET_PATH}" ]; then
-    if rm -f "${SNIPPET_PATH}" 2>/dev/null; then
+    if rm -f "${SNIPPET_PATH}" 2> /dev/null; then
       printf '  已删除 snippet : %s\n' "${SNIPPET_PATH}"
     fi
   fi
   if [ -n "${THEME_DIR}" ] && [ -n "${BUILD_ID}" ] && [ -d "${THEME_DIR}/${BUILD_ID}" ]; then
-    if rm -rf "${THEME_DIR:?}/${BUILD_ID}" 2>/dev/null; then
+    if rm -rf "${THEME_DIR:?}/${BUILD_ID}" 2> /dev/null; then
       printf '  已删除资源     : %s\n' "${THEME_DIR}/${BUILD_ID}"
     fi
   fi
   printf '\nnginx 报错:\n'
   while IFS= read -r _l; do
     printf '  %s\n' "${_l}"
-  done <<EOF
+  done << EOF
 $(nginx_error_any)
 EOF
   printf '\n安装失败，站点配置已回到安装前状态。\n'
@@ -1949,7 +1955,7 @@ run_install() {
     return 1
   fi
   BUILD_ID=$(compute_build_id)
-  if ! install_assets >/dev/null; then
+  if ! install_assets > /dev/null; then
     step_fail
     install_rollback
     return 1
@@ -1957,7 +1963,7 @@ run_install() {
   step_ok
 
   step_begin 2 "${_total}" '生成 snippet'
-  if ! build_snippet > "${WORKDIR}/snippet.txt" 2>/dev/null; then
+  if ! build_snippet > "${WORKDIR}/snippet.txt" 2> /dev/null; then
     step_fail
     install_rollback
     return 1
@@ -2028,13 +2034,13 @@ verify_ttfb_ms() {
   fi
   if [ -n "${PROBE_HDR}" ]; then
     _t=$(curl -sS -k -m 10 -H "Host: ${PROBE_HDR}" -o /dev/null \
-      -w '%{time_starttransfer}' "${PROBE_BASE}${ENTRY}" 2>/dev/null)
+      -w '%{time_starttransfer}' "${PROBE_BASE}${ENTRY}" 2> /dev/null)
   else
     _t=$(curl -sS -k -m 10 -o /dev/null \
-      -w '%{time_starttransfer}' "${PROBE_BASE}${ENTRY}" 2>/dev/null)
+      -w '%{time_starttransfer}' "${PROBE_BASE}${ENTRY}" 2> /dev/null)
   fi
   case "${_t}" in
-    ''|*[!0-9.]*) printf '?' ;;
+    '' | *[!0-9.]*) printf '?' ;;
     *) awk -v t="${_t}" 'BEGIN { printf "%d", t * 1000 }' ;;
   esac
 }
@@ -2140,7 +2146,7 @@ action_install() {
       pause_return
       return 0
       ;;
-    异常|残留)
+    异常 | 残留)
       print_title
       section '安装信息'
       printf '  状态 : %s\n\n' "${STATE}"
@@ -2178,7 +2184,7 @@ action_install() {
     fi
     for _t in ${INPUT}; do
       case "${_t}" in
-        ''|*[!0-9]*) continue ;;
+        '' | *[!0-9]*) continue ;;
       esac
       if ! _id=$(module_id_at "${_t}"); then
         continue
@@ -2247,7 +2253,7 @@ action_status() {
 uninstall_restore() {
   section '失败处理'
   if [ -n "${BACKUP_PATH}" ] && [ -f "${BACKUP_PATH}" ]; then
-    if cp -p "${BACKUP_PATH}" "${REAL_CONF}" 2>/dev/null; then
+    if cp -p "${BACKUP_PATH}" "${REAL_CONF}" 2> /dev/null; then
       printf '  已恢复备份 : %s\n' "${BACKUP_PATH}"
     fi
   fi
@@ -2257,7 +2263,7 @@ uninstall_restore() {
   printf '\nnginx 报错:\n'
   while IFS= read -r _l; do
     printf '  %s\n' "${_l}"
-  done <<EOF
+  done << EOF
 $(nginx_error_any)
 EOF
   printf '\n卸载失败，站点配置已回到卸载前状态。\n'
@@ -2294,12 +2300,12 @@ run_uninstall() {
     step_ok
 
     step_begin 3 "${_total}" '删除 snippet'
-    rm -f "${SNIPPET_PATH}" 2>/dev/null
+    rm -f "${SNIPPET_PATH}" 2> /dev/null
     step_ok
 
     step_begin 4 "${_total}" '删除资源目录'
     if [ -n "${INSTALLED_ASSETS}" ] && [ -d "${INSTALLED_ASSETS}" ]; then
-      rm -rf "${INSTALLED_ASSETS:?}" 2>/dev/null
+      rm -rf "${INSTALLED_ASSETS:?}" 2> /dev/null
     fi
     step_ok
   elif [ "${_mode}" = 'marker' ]; then
@@ -2321,12 +2327,12 @@ run_uninstall() {
     step_ok
   else
     step_begin 1 "${_total}" '删除 snippet'
-    rm -f "${SNIPPET_PATH}" 2>/dev/null
+    rm -f "${SNIPPET_PATH}" 2> /dev/null
     step_ok
 
     step_begin 2 "${_total}" '删除资源目录'
     if [ -n "${INSTALLED_ASSETS}" ] && [ -d "${INSTALLED_ASSETS}" ]; then
-      rm -rf "${INSTALLED_ASSETS:?}" 2>/dev/null
+      rm -rf "${INSTALLED_ASSETS:?}" 2> /dev/null
     fi
     step_ok
   fi
@@ -2501,9 +2507,17 @@ ask_conf_path() {
       return 1
     fi
     case "${INPUT}" in
-      '') printf '\n路径不能为空\n'; pause_return; continue ;;
+      '')
+        printf '\n路径不能为空\n'
+        pause_return
+        continue
+        ;;
       /*) ;;
-      *) printf '\n请使用绝对路径\n'; pause_return; continue ;;
+      *)
+        printf '\n请使用绝对路径\n'
+        pause_return
+        continue
+        ;;
     esac
     if [ ! -e "${INPUT}" ]; then
       printf '\n路径不存在: %s\n' "${INPUT}"
@@ -2520,7 +2534,7 @@ ask_conf_path() {
       pause_return
       continue
     fi
-    if ! grep -q 'proxy_pass' "${INPUT}" 2>/dev/null; then
+    if ! grep -q 'proxy_pass' "${INPUT}" 2> /dev/null; then
       printf '\n该文件中未找到 proxy_pass: %s\n' "${INPUT}"
       pause_return
       continue
@@ -2551,7 +2565,7 @@ main() {
     printf '请使用 sudo 运行：sudo %s\n' "$0" >&2
     exit 1
   fi
-  WORKDIR=$(mktemp -d 2>/dev/null) || {
+  WORKDIR=$(mktemp -d 2> /dev/null) || {
     printf '无法创建临时目录\n' >&2
     exit 1
   }
@@ -2568,7 +2582,7 @@ main() {
         return 0
       fi
       case "${INPUT}" in
-        1|2|3|4) break ;;
+        1 | 2 | 3 | 4) break ;;
         *) printf '\n请输入 1-4\n' ;;
       esac
     done
@@ -2624,7 +2638,7 @@ marker_include_path() {
       sub(/[ \t;].*/, "")
       print
       exit
-    }' "${REAL_CONF}" 2>/dev/null
+    }' "${REAL_CONF}" 2> /dev/null
 }
 
 assets_summary() {
@@ -2633,8 +2647,8 @@ assets_summary() {
     printf '（不存在）'
     return 0
   fi
-  _n=$(find "${_d}" -type f 2>/dev/null | wc -l | tr -d ' ')
-  _k=$(du -sk "${_d}" 2>/dev/null | cut -f1)
+  _n=$(find "${_d}" -type f 2> /dev/null | wc -l | tr -d ' ')
+  _k=$(du -sk "${_d}" 2> /dev/null | cut -f1)
   printf '（%s 个文件，%s KB）' "${_n}" "${_k:-?}"
 }
 
@@ -2725,11 +2739,11 @@ prepare_context() {
         fi
         if [ "${RUNNER}" = 'docker' ] && [ -n "${NGX_CONTAINER}" ]; then
           printf '容器 %s 的挂载:\n' "${NGX_CONTAINER}"
-          _mnts=$(docker inspect -f '{{range .Mounts}}{{.Source}} => {{.Destination}}{{"\n"}}{{end}}' "${NGX_CONTAINER}" 2>/dev/null)
+          _mnts=$(docker inspect -f '{{range .Mounts}}{{.Source}} => {{.Destination}}{{"\n"}}{{end}}' "${NGX_CONTAINER}" 2> /dev/null)
           while IFS= read -r _m; do
             [ -n "${_m}" ] || continue
             printf '  %s\n' "${_m}"
-          done <<EOF
+          done << EOF
 ${_mnts}
 EOF
           printf '\n'
@@ -2751,4 +2765,3 @@ EOF
 }
 
 main "$@"
-
