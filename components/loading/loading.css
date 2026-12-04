@@ -1,7 +1,7 @@
 /* =============================================================================
-   ves loading screen — full-page overlay shown while Emby boots
-   No external resources, no fonts, degrades to a static frame.
-   ========================================================================== */
+  ves loading screen — full-page overlay shown while Emby boots
+  No external resources, no fonts, degrades to a static frame.
+  ========================================================================== */
 
 html.ves-loading,
 html.ves-loading body {

@@ -1,12 +1,12 @@
-/* =============================================================================
-   ves home hero — a full width carousel prepended to Emby's home page.
-
-   - reads the library list and the newest items through Emby's own ApiClient
-   - mounts only when the home page is on screen, and removes itself otherwise
-   - degrades silently: no client, no libraries, no backdrops or any API error
-     leaves Emby's page exactly as it was
-   - kill switch: ?ves=off / localStorage.ves_off = '1'
-   ========================================================================== */
+// =============================================================================
+// ves home hero — a full width carousel prepended to Emby's home page.
+//
+// - reads the library list and the newest items through Emby's own ApiClient
+// - mounts only when the home page is on screen, and removes itself otherwise
+// - degrades silently: no client, no libraries, no backdrops or any API error
+//   leaves Emby's page exactly as it was
+// - kill switch: ?ves=off / localStorage.ves_off = '1'
+// =============================================================================
 (function () {
   'use strict';
 
@@ -105,11 +105,11 @@
     return (root || document).querySelector(sel);
   }
 
-  /* Emby 4.10 renders the home page from /web/home/home.html:
-       <div class="view ... withTabs">
-         <div class="tabContent ..." data-index="0"> ... sections ... </div>
-       </div>
-     Older builds used .homeSectionsContainer, kept as a fallback. */
+  // Emby 4.10 renders the home page from /web/home/home.html:
+  //   <div class="view ... withTabs">
+  //     <div class="tabContent ..." data-index="0"> ... sections ... </div>
+  //   </div>
+  // Older builds used .homeSectionsContainer, kept as a fallback.
   function findAnchor() {
     var view = null;
     try {
@@ -159,8 +159,8 @@
       });
     }
     if (hasPoster(item)) {
-      /* Fallback: libraries without backdrop art still get a hero, the shade
-         layer plus background-size: cover hides the portrait framing. */
+      // Fallback: libraries without backdrop art still get a hero; the shade
+      // layer plus background-size: cover hides the portrait framing.
       return a.getUrl('Items/' + item.Id + '/Images/Primary', {
         maxWidth: w,
         quality: 90,
@@ -231,8 +231,8 @@
     }, INTERVAL);
   }
 
-  /* Step inside the current library; at either end hop into the next one so
-     the hero keeps rotating across every library without a click. */
+  // Step inside the current library; at either end hop into the next one so the
+  // hero keeps rotating across every library without a click.
   function advance(step) {
     if (!state.items.length) {
       return;
@@ -324,8 +324,8 @@
     prefetchNext();
   }
 
-  /* Warm the next frame: the following item, or the first item of the next
-     library once this one is exhausted. */
+  // Warm the next frame: the following item, or the first item of the next
+  // library once this one is exhausted.
   function prefetchNext() {
     var nxt = state.itemIndex + 1;
     if (nxt < state.items.length) {
@@ -489,8 +489,8 @@
       });
   }
 
-  /* Emby 4.10 returns the id synchronously (a string); older builds returned a
-     promise. Accept both so the chain never dies on .then is not a function. */
+  // Emby 4.10 returns the id synchronously (a string); older builds returned a
+  // promise. Accept both so the chain never dies on .then is not a function.
   function currentUserId(a) {
     try {
       var id = a.getCurrentUserId();
@@ -632,8 +632,8 @@
     root.id = 'ves-home';
     root.innerHTML = SKELETON;
 
-    /* A plain block wrapper keeps the hero full width even when Emby's tab
-       content happens to be a row flex container. */
+    // A plain block wrapper keeps the hero full width even when Emby's tab
+    // content happens to be a row flex container.
     var wrap = document.createElement('div');
     wrap.className = 'vh-wrap';
     wrap.appendChild(root);
@@ -645,8 +645,8 @@
     state.anchorSel = anchor.sel;
     state.layers = [qs('.vh-bd-a', root), qs('.vh-bd-b', root)];
 
-    /* Emby draws its header over the content: reserve its height so the hero
-       fills exactly one screen and never covers the header buttons. */
+    // Emby draws its header over the content: reserve its height so the hero
+    // fills exactly one screen and never covers the header buttons.
     applyHeaderOffset();
     window.addEventListener('resize', onResize, false);
 

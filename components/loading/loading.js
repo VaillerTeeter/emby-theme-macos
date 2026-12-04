@@ -1,12 +1,12 @@
-/* =============================================================================
-   ves loading screen — vanilla JS, no dependencies, no network requests.
-
-   Stays on screen until Emby has rendered real content AND its own loading
-   spinners are gone. There is no time based auto-hide: the overlay leaves only
-   when the app is actually usable, or when the user clicks it.
-
-   Kill switch: open the page with ?ves=off, or set localStorage.ves_off = '1'.
-   ========================================================================== */
+// =============================================================================
+// ves loading screen — vanilla JS, no dependencies, no network requests.
+//
+// Stays on screen until Emby has rendered real content AND its own loading
+// spinners are gone. There is no time based auto-hide: the overlay leaves only
+// when the app is actually usable, or when the user clicks it.
+//
+// Kill switch: open the page with ?ves=off, or set localStorage.ves_off = '1'.
+// =============================================================================
 (function () {
   'use strict';
 

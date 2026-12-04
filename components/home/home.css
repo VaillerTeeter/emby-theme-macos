@@ -1,7 +1,7 @@
 /* =============================================================================
-   ves home hero — full width carousel at the top of the Emby home page.
-   Everything is scoped under #ves-home so Emby's own styles stay untouched.
-   ========================================================================== */
+  ves home hero — full width carousel at the top of the Emby home page.
+  Everything is scoped under #ves-home so Emby's own styles stay untouched.
+  ========================================================================== */
 
 /* Full width block wrapper: survives row-flex parents in Emby's tab content. */
 .vh-wrap {

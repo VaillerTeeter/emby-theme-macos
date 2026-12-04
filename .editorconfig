@@ -27,6 +27,11 @@ indent_size = 4
 [*.{yml,yaml}]
 indent_size = 2
 
+# Installer UI spec — indentation inside the fenced blocks mirrors the
+# installer's printf output, so it must not be reflowed
+[.github/docs/menu.md]
+indent_size = unset
+
 # GPL v3 standard legal text — indentation is part of the original document
 [LICENSE]
 indent_size = unset
