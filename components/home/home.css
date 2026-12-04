@@ -18,7 +18,7 @@
   position: relative;
   flex: 0 0 auto;
   width: calc(100% - 24px);
-  height: 62vh;
+  height: calc(100vh - var(--vh-header, 0px) - 34px);
   min-height: 360px;
   margin: calc(var(--vh-header, 0px) + 6px) 12px 22px;
   border-radius: var(--vh-radius);
@@ -252,7 +252,7 @@
 
 @media (max-width: 900px) {
   #ves-home {
-    height: 50vh;
+    height: calc(100vh - var(--vh-header, 0px) - 26px);
     min-height: 300px;
     margin: 4px 8px 16px;
   }
@@ -274,7 +274,7 @@
 
 @media (max-width: 600px) {
   #ves-home {
-    height: 44vh;
+    height: calc(100vh - var(--vh-header, 0px) - 22px);
     min-height: 260px;
   }
 

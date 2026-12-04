@@ -601,6 +601,20 @@
     }
   }
 
+  function applyHeaderOffset() {
+    if (!state.root) {
+      return;
+    }
+    var hdr = document.querySelector('.skinHeader') || document.querySelector('.header');
+    if (hdr && hdr.offsetHeight) {
+      state.root.style.setProperty('--vh-header', hdr.offsetHeight + 'px');
+    }
+  }
+
+  function onResize() {
+    applyHeaderOffset();
+  }
+
   function mount(anchor) {
     if (state.mounted) {
       return;
@@ -622,11 +636,10 @@
     state.anchorSel = anchor.sel;
     state.layers = [qs('.vh-bd-a', root), qs('.vh-bd-b', root)];
 
-    /* Emby draws its header over the content, so keep the pills below it. */
-    var hdr = document.querySelector('.skinHeader') || document.querySelector('.header');
-    if (hdr && hdr.offsetHeight) {
-      root.style.setProperty('--vh-header', hdr.offsetHeight + 'px');
-    }
+    /* Emby draws its header over the content: reserve its height so the hero
+       fills exactly one screen and never covers the header buttons. */
+    applyHeaderOffset();
+    window.addEventListener('resize', onResize, false);
 
     root.addEventListener('click', onControlClick, false);
     root.addEventListener('click', onRootClick, false);
@@ -647,6 +660,7 @@
     }
     if (state.mounted) {
       document.removeEventListener('keydown', onKey, false);
+      window.removeEventListener('resize', onResize, false);
       log('unmounted');
     }
     state.wrap = null;
