@@ -20,7 +20,6 @@ THEME_SUBDIR='theme'
 BACKUP_SUBDIR='backup'
 ENTRY_DEFAULT='/web/index.html'
 ENTRY_ALT='/'
-PROBE_MARK='<!--ves:probe-->'
 
 WORKDIR=''
 
@@ -142,7 +141,9 @@ now_human() {
 # -----------------------------------------------------------------------------
 # 3. Modules
 # -----------------------------------------------------------------------------
-MODULE_IDS='probe loading home detail login trailer'
+# Only modules that are fully implemented are listed here: stage_*, the head and
+# body tags, and the verification paths must all exist for every entry.
+MODULE_IDS='probe loading home'
 SELECTED=''
 
 module_label() {
@@ -150,19 +151,8 @@ module_label() {
     probe) printf '探针' ;;
     loading) printf '加载页' ;;
     home) printf '首页轮播' ;;
-    detail) printf '详情页' ;;
-    login) printf '登录页' ;;
-    trailer) printf '第三方播放器' ;;
     *) printf '%s' "$1" ;;
   esac
-}
-
-# Modules that are actually implemented so far.
-module_available() {
-  case "$1" in
-    probe|loading|home) return 0 ;;
-  esac
-  return 1
 }
 
 module_selected() {
@@ -203,20 +193,16 @@ selected_labels() {
 # -----------------------------------------------------------------------------
 # 4. Input / filesystem helpers
 # -----------------------------------------------------------------------------
-READ_Q=0
 INPUT=''
 
 # Reads one line into INPUT. Returns 1 on q or EOF (both mean cancel).
 read_line() {
-  READ_Q=0
   INPUT=''
   if ! IFS= read -r INPUT; then
-    READ_Q=1
     return 1
   fi
   case "${INPUT}" in
     q|Q)
-      READ_Q=1
       return 1
       ;;
   esac
@@ -335,6 +321,8 @@ resolve_nginx_bin() {
       return 0
     fi
   fi
+  # ps + grep keeps working on hosts without pgrep (busybox, minimal images).
+  # shellcheck disable=SC2009
   _ps=$(ps -eo args= 2>/dev/null | grep 'nginx: master process' | grep -v grep | head -n 5)
   if [ -n "${_ps}" ]; then
     while IFS= read -r _line; do
@@ -492,7 +480,7 @@ container_path_for() {
         break
         ;;
       "${_src}"/*)
-        _out="${_dst}${_host#${_src}}"
+        _out="${_dst}${_host#"${_src}"}"
         break
         ;;
     esac
@@ -541,27 +529,24 @@ BLOCK_COUNT=0
 
 parse_conf() {
   _conf="$1"
-  unset B_START B_END B_LISTEN B_NAME B_PROXY B_PROXYLOC B_HEADERS
+  unset B_START B_END B_LISTEN B_NAME B_PROXY B_HEADERS
   BLOCK_COUNT=0
   while IFS=$'\t' read -r _tag _idx _v1 _v2; do
     case "${_tag}" in
       B)
         BLOCK_COUNT="${_idx}"
-        B_START[${_idx}]="${_v1}"
+        B_START[_idx]="${_v1}"
         ;;
-      E) B_END[${_idx}]="${_v1}" ;;
-      L) B_LISTEN[${_idx}]="${_v1}" ;;
-      S) B_NAME[${_idx}]="${_v1}" ;;
-      P)
-        B_PROXYLOC[${_idx}]="${_v1}"
-        B_PROXY[${_idx}]="${_v2}"
-        ;;
+      E) B_END[_idx]="${_v1}" ;;
+      L) B_LISTEN[_idx]="${_v1}" ;;
+      S) B_NAME[_idx]="${_v1}" ;;
+      P) B_PROXY[_idx]="${_v2}" ;;
       H)
-        if [ -n "${B_HEADERS[${_idx}]:-}" ]; then
-          B_HEADERS[${_idx}]="${B_HEADERS[${_idx}]}
+        if [ -n "${B_HEADERS[_idx]:-}" ]; then
+          B_HEADERS[_idx]="${B_HEADERS[_idx]}
 ${_v1}"
         else
-          B_HEADERS[${_idx}]="${_v1}"
+          B_HEADERS[_idx]="${_v1}"
         fi
         ;;
     esac
@@ -656,7 +641,6 @@ ${_v1}"
 # -----------------------------------------------------------------------------
 REAL_CONF=''
 ENTRY=''
-ENTRY_SCHEME=''
 HOME_DIR=''
 THEME_DIR=''
 BACKUP_DIR=''
@@ -870,7 +854,6 @@ detect_entry() {
       if [ "${_code}" = '200' ]; then
         if grep -q '</body>' "${WORKDIR}/body.html" 2>/dev/null; then
           ENTRY="${_p}"
-          ENTRY_SCHEME=$(block_scheme "${BLOCK_IDX}")
           PROBE_BASE="${_base}"
           PROBE_HDR="${_hdr}"
           return 0
@@ -912,7 +895,7 @@ host_path_for() {
         break
         ;;
       "${_dst}"/*)
-        _out="${_src}${_ctr#${_dst}}"
+        _out="${_src}${_ctr#"${_dst}"}"
         break
         ;;
     esac
@@ -1136,6 +1119,7 @@ snippet_sub_filters() {
 build_snippet() {
   {
     printf '# ves-theme managed snippet — do not edit by hand\n'
+    printf '# installer: emby-theme-macos %s\n' "${VES_VERSION}"
     printf '# build_id: %s\n' "${BUILD_ID}"
     printf '# modules: %s\n' "${SELECTED}"
     printf '# assets: %s\n' "${THEME_DIR}/${BUILD_ID}"
@@ -1145,6 +1129,8 @@ build_snippet() {
     printf '# Theme assets, served from local disk.\n'
     printf 'location ^~ /theme/ {\n'
     printf '    root        %s;\n' "${HOME_IN_NGINX:-${HOME_DIR}}"
+    # $uri is an nginx variable: it must reach the config verbatim.
+    # shellcheck disable=SC2016
     printf '    try_files   $uri =404;\n'
     printf '    expires     7d;\n'
     printf '    access_log  off;\n'
@@ -1777,7 +1763,6 @@ ask_entry() {
           PROBE_BASE="${_base}"
           PROBE_HDR=''
           ENTRY="${_path}"
-          ENTRY_SCHEME=$(block_scheme "${BLOCK_IDX}")
           return 0
         fi
         printf '\n该 URL 返回 %s（需要 200 且正文含 </body>）。\n' "${_code}"
@@ -1794,7 +1779,6 @@ ask_entry() {
             PROBE_BASE="${_base}"
             PROBE_HDR="${_hdr}"
             ENTRY="${INPUT}"
-            ENTRY_SCHEME=$(block_scheme "${BLOCK_IDX}")
             _hit=1
             break
           fi
@@ -2177,11 +2161,7 @@ action_install() {
       if module_selected "${_m}"; then
         _mark='x'
       fi
-      if module_available "${_m}"; then
-        printf '  %s) [%s] %s %s\n' "${_i}" "${_mark}" "${_m}" "$(module_label "${_m}")"
-      else
-        printf '  %s) [%s] %s %s（未实现）\n' "${_i}" "${_mark}" "${_m}" "$(module_label "${_m}")"
-      fi
+      printf '  %s) [%s] %s %s\n' "${_i}" "${_mark}" "${_m}" "$(module_label "${_m}")"
       _i=$((_i + 1))
     done
     printf '\n输入序号切换勾选（如 "2 3"），回车确认:'
@@ -2201,11 +2181,6 @@ action_install() {
         ''|*[!0-9]*) continue ;;
       esac
       if ! _id=$(module_id_at "${_t}"); then
-        continue
-      fi
-      if ! module_available "${_id}"; then
-        printf '\n模块 %s 尚未实现。\n' "${_id}"
-        pause_return '按回车继续'
         continue
       fi
       module_toggle "${_id}"
@@ -2489,7 +2464,6 @@ reset_derived() {
   unset B_LISTEN
   unset B_NAME
   unset B_PROXY
-  unset B_PROXYLOC
   unset B_HEADERS
   HOME_IN_NGINX=''
   SNIPPET_IN_NGINX=''
@@ -2498,7 +2472,6 @@ reset_derived() {
   PROBE_HDR=''
   REAL_CONF=''
   ENTRY=''
-  ENTRY_SCHEME=''
   HOME_DIR=''
   THEME_DIR=''
   BACKUP_DIR=''
@@ -2733,6 +2706,8 @@ prepare_context() {
         printf '  本机找不到 nginx 可执行文件（PATH 与常见目录都没有）。\n\n'
         printf '  如果 nginx 跑在容器里，请重新运行并选择 docker。\n'
         printf '  如果 nginx 装在自定义目录，请把该目录加入 PATH 后再运行，例如：\n'
+        # $PATH is meant to be expanded by the user's shell, not here.
+        # shellcheck disable=SC2016
         printf '    sudo env "PATH=$PATH:/your/nginx/sbin" %s\n\n' "$0"
         pause_return
         return 1
