@@ -125,5 +125,46 @@
 
     "n/no-unsupported-features/es-syntax": "off",
     "n/no-missing-require": "off"
-  }
+  },
+
+  "overrides": [
+    {
+      "files": ["components/**/*.js"],
+      "parserOptions": { "sourceType": "script" },
+      "rules": {
+        "no-console": "off",
+        "no-empty": ["error", { "allowEmptyCatch": true }],
+        "complexity": ["error", 25],
+        "max-lines": "off",
+        "max-lines-per-function": "off",
+
+        "no-var": "off",
+        "prefer-const": "off",
+        "prefer-arrow-callback": "off",
+        "prefer-rest-params": "off",
+        "prefer-spread": "off",
+        "prefer-destructuring": "off",
+        "prefer-template": "off",
+        "object-shorthand": "off",
+
+        "n/no-unsupported-features/node-builtins": "off",
+        "security/detect-object-injection": "off",
+        "sonarjs/cognitive-complexity": ["error", 25],
+        "promise/always-return": ["error", { "ignoreLastCallback": true }],
+
+        "unicorn/better-regex": "off",
+        "unicorn/catch-error-name": "off",
+        "unicorn/escape-case": "off",
+        "unicorn/no-for-loop": "off",
+        "unicorn/numeric-separators-style": "off",
+        "unicorn/prefer-date-now": "off",
+        "unicorn/prefer-dom-node-append": "off",
+        "unicorn/prefer-dom-node-remove": "off",
+        "unicorn/prefer-optional-catch-binding": "off",
+        "unicorn/prefer-prototype-methods": "off",
+        "unicorn/prefer-spread": "off",
+        "unicorn/prefer-string-replace-all": "off"
+      }
+    }
+  ]
 }

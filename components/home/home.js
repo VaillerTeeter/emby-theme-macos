@@ -134,7 +134,7 @@
   }
 
   function hasBackdrop(item) {
-    return !!(item && item.Id && item.BackdropImageTags && item.BackdropImageTags.length);
+    return !!(item && item.Id && item.BackdropImageTags && item.BackdropImageTags.length > 0);
   }
 
   function hasPoster(item) {
@@ -224,7 +224,7 @@
       return;
     }
     state.timer = setTimeout(function () {
-      if (!state.paused && state.items.length) {
+      if (!state.paused && state.items.length > 0) {
         advance(1);
       }
       schedule();
@@ -234,7 +234,7 @@
   // Step inside the current library; at either end hop into the next one so the
   // hero keeps rotating across every library without a click.
   function advance(step) {
-    if (!state.items.length) {
+    if (state.items.length === 0) {
       return;
     }
     var n = state.itemIndex + step;
@@ -261,7 +261,7 @@
     if (item.ProductionYear) {
       parts.push(String(item.ProductionYear));
     }
-    if (item.Genres && item.Genres.length) {
+    if (item.Genres && item.Genres.length > 0) {
       parts.push(item.Genres.slice(0, 2).join(' / '));
     }
     if (item.CommunityRating) {
@@ -292,7 +292,7 @@
   }
 
   function show(index) {
-    if (!state.items.length || !state.root) {
+    if (state.items.length === 0 || !state.root) {
       return;
     }
     state.itemIndex = (index + state.items.length) % state.items.length;
@@ -337,7 +337,7 @@
     }
     var view = state.views[(state.libIndex + 1) % state.views.length];
     var cached = view && state.cache[view.Id];
-    if (cached && cached.length) {
+    if (cached && cached.length > 0) {
       prefetch(cached[0]);
     }
   }
@@ -354,7 +354,7 @@
     for (var i = 0; i < state.items.length; i++) {
       var d = document.createElement('div');
       d.className = 'vh-dot' + (i === state.itemIndex ? ' is-on' : '');
-      d.setAttribute('data-index', String(i));
+      d.dataset.index = String(i);
       dots.appendChild(d);
     }
   }
@@ -366,17 +366,17 @@
       start = 0;
     }
     if (start > state.items.length - 1) {
-      start = state.items.length ? state.items.length - 1 : 0;
+      start = state.items.length > 0 ? state.items.length - 1 : 0;
     }
     state.itemIndex = start;
-    if (state.items.length) {
+    if (state.items.length > 0) {
       state.lastGood = { lib: state.libIndex, items: state.items };
     }
     if (!state.root) {
       return;
     }
     renderDots();
-    if (!state.items.length) {
+    if (state.items.length === 0) {
       if (state.root) {
         state.root.className = 'is-empty';
       }
@@ -410,14 +410,14 @@
     for (var i = 0; i < state.views.length; i++) {
       var b = document.createElement('div');
       b.className = 'vh-tab' + (i === state.libIndex ? ' is-on' : '');
-      b.setAttribute('data-index', String(i));
+      b.dataset.index = String(i);
       b.textContent = state.views[i].Name || '\u5a92\u4f53\u5e93';
       box.appendChild(b);
     }
   }
 
   function selectLib(i, tries, fromEnd) {
-    if (!state.root || !state.views.length) {
+    if (!state.root || state.views.length === 0) {
       return;
     }
     state.libIndex = i;
@@ -460,8 +460,8 @@
             withArt.push(it);
           }
         }
-        var out = withBd.length ? withBd : withArt;
-        if (!out.length) {
+        var out = withBd.length > 0 ? withBd : withArt;
+        if (out.length === 0) {
           /* Empty library: skip to the next one that has something to show. */
           var tried = tries || {};
           tried[i] = true;
@@ -507,7 +507,7 @@
       unmount();
       return;
     }
-    if (state.views.length) {
+    if (state.views.length > 0) {
       renderTabs();
       selectLib(0);
       return;
@@ -534,7 +534,7 @@
           keep.push(v);
         }
         state.views = keep;
-        if (!state.views.length) {
+        if (state.views.length === 0) {
           log('no libraries');
           unmount();
           return;
@@ -559,7 +559,7 @@
       }
       node = node.parentNode;
     }
-    if (!hitControl && state.items.length) {
+    if (!hitControl && state.items.length > 0) {
       openItem(state.items[state.itemIndex].Id);
     }
   }
@@ -582,7 +582,7 @@
     if (typeof cls !== 'string') {
       return;
     }
-    var idx = parseInt(node.getAttribute && node.getAttribute('data-index'), 10);
+    var idx = Number.parseInt(node.dataset.index, 10);
     if (/(^|\s)vh-tab(\s|$)/.test(cls)) {
       selectLib(idx || 0);
     } else if (/(^|\s)vh-dot(\s|$)/.test(cls)) {
@@ -598,7 +598,7 @@
   }
 
   function onKey(ev) {
-    if (!state.mounted || !state.items.length) {
+    if (!state.mounted || state.items.length === 0) {
       return;
     }
     if (ev.key === 'ArrowLeft') {
