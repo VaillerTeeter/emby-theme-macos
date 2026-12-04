@@ -24,7 +24,8 @@
   var INTERVAL = typeof CFG.interval === 'number' ? CFG.interval : 5000;
   var PER_LIB = typeof CFG.perLib === 'number' ? CFG.perLib : 10;
   var FETCH_LIMIT = 40;
-  var FIELDS = 'Overview,Genres,ProductionYear,RunTimeTicks,CommunityRating,' +
+  var FIELDS =
+    'Overview,Genres,ProductionYear,RunTimeTicks,CommunityRating,' +
     'OfficialRating,BackdropImageTags,ImageTags';
 
   /* Only real titles belong in the hero: no seasons, folders or loose files. */
@@ -37,9 +38,12 @@
   var FILE_EXT = /\.(mkv|mp4|m4v|avi|mov|wmv|flv|webm|rmvb|mpg|mpeg|ts|m2ts|iso|strm|divx|vob)$/i;
 
   /* Library junk that Emby sometimes reports as a real title. */
-  var JUNK_NAME = new RegExp('^(?:第\\s*[0-9一二三四五六七八九十百]+\\s*[季部期]' +
-    '|season\\s*\\d*|series\\s*\\d+|s\\d{1,2}(?:e\\d+)?|specials?|extras?|featurettes?' +
-    '|幕后花絮|花絮|特典|预告|sample|scans?|ova|oad|sp)$', 'i');
+  var JUNK_NAME = new RegExp(
+    '^(?:第\\s*[0-9一二三四五六七八九十百]+\\s*[季部期]' +
+      '|season\\s*\\d*|series\\s*\\d+|s\\d{1,2}(?:e\\d+)?|specials?|extras?|featurettes?' +
+      '|幕后花絮|花絮|特典|预告|sample|scans?|ova|oad|sp)$',
+    'i',
+  );
 
   /* Anchors are resolved at runtime by findAnchor(); nothing to declare here. */
 
@@ -77,7 +81,7 @@
     wrap: null,
     layers: [],
     anchorSel: '',
-    lastGood: null
+    lastGood: null,
   };
 
   var observer = null;
@@ -151,7 +155,7 @@
       return a.getUrl('Items/' + item.Id + '/Images/Backdrop/0', {
         maxWidth: w,
         quality: 82,
-        tag: item.BackdropImageTags[0]
+        tag: item.BackdropImageTags[0],
       });
     }
     if (hasPoster(item)) {
@@ -160,7 +164,7 @@
       return a.getUrl('Items/' + item.Id + '/Images/Primary', {
         maxWidth: w,
         quality: 90,
-        tag: item.ImageTags.Primary
+        tag: item.ImageTags.Primary,
       });
     }
     return '';
@@ -437,50 +441,52 @@
       Fields: FIELDS,
       IncludeItemTypes: ITEM_TYPES,
       ImageTypeLimit: 2,
-      EnableImageTypes: 'Backdrop,Primary'
+      EnableImageTypes: 'Backdrop,Primary',
     });
-    a.getJSON(url).then(function (res) {
-      var items = (res && res.Items) || [];
-      var withBd = [];
-      var withArt = [];
-      for (var k = 0; k < items.length; k++) {
-        var it = items[k];
-        if (!it || JUNK_NAME.test(cleanName(it))) {
-          continue;
-        }
-        if (hasBackdrop(it) && withBd.length < PER_LIB) {
-          withBd.push(it);
-        }
-        if (hasArt(it) && withArt.length < PER_LIB) {
-          withArt.push(it);
-        }
-      }
-      var out = withBd.length ? withBd : withArt;
-      if (!out.length) {
-        /* Empty library: skip to the next one that has something to show. */
-        var tried = tries || {};
-        tried[i] = true;
-        for (var n = 1; n <= state.views.length; n++) {
-          var cand = (i + n) % state.views.length;
-          if (!tried[cand]) {
-            selectLib(cand, tried, fromEnd);
-            return;
+    a.getJSON(url)
+      .then(function (res) {
+        var items = (res && res.Items) || [];
+        var withBd = [];
+        var withArt = [];
+        for (var k = 0; k < items.length; k++) {
+          var it = items[k];
+          if (!it || JUNK_NAME.test(cleanName(it))) {
+            continue;
+          }
+          if (hasBackdrop(it) && withBd.length < PER_LIB) {
+            withBd.push(it);
+          }
+          if (hasArt(it) && withArt.length < PER_LIB) {
+            withArt.push(it);
           }
         }
-        /* Every library is empty: fall back to the last one that had items. */
-        if (state.lastGood && state.lastGood.lib !== i) {
-          selectLib(state.lastGood.lib, null, fromEnd);
+        var out = withBd.length ? withBd : withArt;
+        if (!out.length) {
+          /* Empty library: skip to the next one that has something to show. */
+          var tried = tries || {};
+          tried[i] = true;
+          for (var n = 1; n <= state.views.length; n++) {
+            var cand = (i + n) % state.views.length;
+            if (!tried[cand]) {
+              selectLib(cand, tried, fromEnd);
+              return;
+            }
+          }
+          /* Every library is empty: fall back to the last one that had items. */
+          if (state.lastGood && state.lastGood.lib !== i) {
+            selectLib(state.lastGood.lib, null, fromEnd);
+            return;
+          }
+          setItems([]);
           return;
         }
+        state.cache[view.Id] = out;
+        setItems(out, fromEnd ? out.length - 1 : 0);
+      })
+      .catch(function (e) {
+        log('items failed', e && e.message);
         setItems([]);
-        return;
-      }
-      state.cache[view.Id] = out;
-      setItems(out, fromEnd ? out.length - 1 : 0);
-    }).catch(function (e) {
-      log('items failed', e && e.message);
-      setItems([]);
-    });
+      });
   }
 
   /* Emby 4.10 returns the id synchronously (a string); older builds returned a
@@ -488,7 +494,7 @@
   function currentUserId(a) {
     try {
       var id = a.getCurrentUserId();
-      return (id && typeof id.then === 'function') ? id : Promise.resolve(id);
+      return id && typeof id.then === 'function' ? id : Promise.resolve(id);
     } catch (e) {
       return Promise.reject(e);
     }
@@ -506,37 +512,40 @@
       selectLib(0);
       return;
     }
-    currentUserId(a).then(function (uid) {
-      if (!uid) {
-        throw new Error('no current user');
-      }
-      state.uid = uid;
-      return a.getJSON(a.getUrl('Users/' + uid + '/Views'));
-    }).then(function (res) {
-      var views = (res && res.Items) || [];
-      var keep = [];
-      for (var i = 0; i < views.length; i++) {
-        var v = views[i];
-        if (!v || !v.Id) {
-          continue;
+    currentUserId(a)
+      .then(function (uid) {
+        if (!uid) {
+          throw new Error('no current user');
         }
-        if (v.CollectionType && SKIP_VIEWS[v.CollectionType]) {
-          continue;
+        state.uid = uid;
+        return a.getJSON(a.getUrl('Users/' + uid + '/Views'));
+      })
+      .then(function (res) {
+        var views = (res && res.Items) || [];
+        var keep = [];
+        for (var i = 0; i < views.length; i++) {
+          var v = views[i];
+          if (!v || !v.Id) {
+            continue;
+          }
+          if (v.CollectionType && SKIP_VIEWS[v.CollectionType]) {
+            continue;
+          }
+          keep.push(v);
         }
-        keep.push(v);
-      }
-      state.views = keep;
-      if (!state.views.length) {
-        log('no libraries');
+        state.views = keep;
+        if (!state.views.length) {
+          log('no libraries');
+          unmount();
+          return;
+        }
+        renderTabs();
+        selectLib(0);
+      })
+      .catch(function (e) {
+        log('load failed', e && e.message);
         unmount();
-        return;
-      }
-      renderTabs();
-      selectLib(0);
-    }).catch(function (e) {
-      log('load failed', e && e.message);
-      unmount();
-    });
+      });
   }
 
   function onRootClick(ev) {
@@ -726,7 +735,7 @@
         check();
       }
     },
-    unmount: unmount
+    unmount: unmount,
   };
 
   if (document.readyState === 'loading') {

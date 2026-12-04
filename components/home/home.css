@@ -5,35 +5,32 @@
 
 /* Full width block wrapper: survives row-flex parents in Emby's tab content. */
 .vh-wrap {
+  box-sizing: border-box;
   display: block;
   flex: 0 0 auto;
   width: 100%;
   max-width: 100%;
-  box-sizing: border-box;
 }
 
 #ves-home {
   --vh-radius: 14px;
   --vh-text: #f5f7fa;
+
   position: relative;
+  box-sizing: border-box;
   flex: 0 0 auto;
   width: calc(100% - 24px);
   height: calc(100vh - var(--vh-header, 0px) - 34px);
   min-height: 360px;
   margin: calc(var(--vh-header, 0px) + 6px) 12px 22px;
-  border-radius: var(--vh-radius);
   overflow: hidden;
-  background: #0b0e13;
   color: var(--vh-text);
-  isolation: isolate;
   cursor: pointer;
   -webkit-user-select: none;
   user-select: none;
-}
-
-/* The element must never collapse when Emby's layout squeezes its parent. */
-#ves-home {
-  box-sizing: border-box;
+  background: #0b0e13;
+  isolation: isolate;
+  border-radius: var(--vh-radius);
 }
 
 #ves-home.is-empty {
@@ -41,13 +38,10 @@
 }
 
 #ves-home.is-empty .vh-body {
-  top: 50%;
-  right: 0;
-  bottom: auto;
-  left: 0;
+  inset: 50% 0 auto;
   max-width: none;
-  transform: translateY(-50%);
   text-align: center;
+  transform: translateY(-50%);
 }
 
 #ves-home.is-empty .vh-title {
@@ -66,12 +60,12 @@
 #ves-home .vh-bd {
   position: absolute;
   inset: 0;
+  background-repeat: no-repeat;
   background-position: center;
   background-size: cover;
-  background-repeat: no-repeat;
   opacity: 0;
-  transform: scale(1.03);
   transition: opacity 0.65s ease, transform 6s ease-out;
+  transform: scale(1.03);
 }
 
 #ves-home .vh-bd.is-on {
@@ -91,9 +85,9 @@
 
 #ves-home .vh-body {
   position: absolute;
-  left: 40px;
   right: 34%;
   bottom: 54px;
+  left: 40px;
   z-index: 2;
   max-width: 660px;
 }
@@ -101,13 +95,13 @@
 #ves-home .vh-tabs {
   position: absolute;
   top: 16px;
-  left: 18px;
   right: 18px;
+  left: 18px;
   z-index: 3;
   display: flex;
   gap: 8px;
-  overflow-x: auto;
   padding-bottom: 4px;
+  overflow-x: auto;
   scrollbar-width: none;
 }
 
@@ -118,15 +112,15 @@
 #ves-home .vh-tab {
   flex: 0 0 auto;
   padding: 6px 14px;
-  border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  background: rgba(16, 20, 27, 0.42);
-  color: rgba(245, 247, 250, 0.78);
   font-size: 12px;
+  color: rgba(245, 247, 250, 0.78);
   letter-spacing: 0.04em;
   cursor: pointer;
+  background: rgba(16, 20, 27, 0.42);
   -webkit-backdrop-filter: blur(10px);
   backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 999px;
   transition: background 0.2s ease, color 0.2s ease, border-color 0.2s ease;
 }
 
@@ -136,9 +130,9 @@
 }
 
 #ves-home .vh-tab.is-on {
+  color: #0b0e13;
   background: rgba(245, 247, 250, 0.92);
   border-color: rgba(245, 247, 250, 0.92);
-  color: #0b0e13;
 }
 
 #ves-home .vh-title {
@@ -146,32 +140,32 @@
   font-size: clamp(22px, 3.1vw, 42px);
   font-weight: 700;
   line-height: 1.1;
-  letter-spacing: -0.012em;
   text-shadow: 0 2px 18px rgba(0, 0, 0, 0.6);
+  letter-spacing: -0.012em;
 }
 
 #ves-home .vh-meta {
   margin-bottom: 10px;
   font-size: 12px;
-  letter-spacing: 0.08em;
   color: rgba(245, 247, 250, 0.72);
+  letter-spacing: 0.08em;
 }
 
 #ves-home .vh-meta span + span::before {
-  content: "·";
   margin: 0 8px;
+  content: "·";
   opacity: 0.6;
 }
 
 #ves-home .vh-overview {
+  display: -webkit-box;
   margin: 0 0 16px;
+  overflow: hidden;
   font-size: 13.5px;
   line-height: 1.6;
   color: rgba(245, 247, 250, 0.76);
-  display: -webkit-box;
   -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
-  overflow: hidden;
 }
 
 #ves-home .vh-actions {
@@ -181,15 +175,15 @@
 
 #ves-home .vh-btn {
   padding: 9px 20px;
-  border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.24);
-  background: rgba(255, 255, 255, 0.14);
-  color: #fff;
   font-size: 13px;
+  color: #fff;
   letter-spacing: 0.02em;
   cursor: pointer;
+  background: rgba(255, 255, 255, 0.14);
   -webkit-backdrop-filter: blur(8px);
   backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  border-radius: 999px;
   transition: background 0.2s ease, border-color 0.2s ease;
 }
 
@@ -210,15 +204,15 @@
 #ves-home .vh-arrow {
   width: 34px;
   height: 34px;
-  border-radius: 50%;
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  background: rgba(16, 20, 27, 0.4);
-  color: #fff;
   font-size: 16px;
   line-height: 1;
+  color: #fff;
   cursor: pointer;
+  background: rgba(16, 20, 27, 0.4);
   -webkit-backdrop-filter: blur(8px);
   backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 50%;
   transition: background 0.2s ease;
 }
 
@@ -228,21 +222,21 @@
 
 #ves-home .vh-dots {
   position: absolute;
-  left: 50%;
   bottom: 22px;
-  transform: translateX(-50%);
+  left: 50%;
   z-index: 3;
   display: flex;
   gap: 6px;
+  transform: translateX(-50%);
 }
 
 #ves-home .vh-dot {
   width: 7px;
   height: 7px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.34);
-  transition: width 0.24s ease, background 0.24s ease;
   cursor: pointer;
+  background: rgba(255, 255, 255, 0.34);
+  border-radius: 999px;
+  transition: width 0.24s ease, background 0.24s ease;
 }
 
 #ves-home .vh-dot.is-on {
@@ -258,9 +252,9 @@
   }
 
   #ves-home .vh-body {
-    left: 20px;
     right: 20px;
     bottom: 46px;
+    left: 20px;
   }
 
   #ves-home .vh-overview {

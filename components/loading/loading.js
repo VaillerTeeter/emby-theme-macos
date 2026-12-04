@@ -33,24 +33,13 @@
     '#loginPage',
     '.detailPageWrapperContainer',
     '.dashboardSection',
-    '.settingsContainer'
+    '.settingsContainer',
   ];
 
-  var CONTENT_LISTS = [
-    '.cardBox',
-    '.cardScalable',
-    '.itemsContainer .listItem',
-    '.listItem'
-  ];
+  var CONTENT_LISTS = ['.cardBox', '.cardScalable', '.itemsContainer .listItem', '.listItem'];
 
   /* Emby draws these while it is still fetching data. */
-  var SPINNERS = [
-    '.docspinner',
-    '.spinnerContainer',
-    '.spinner',
-    '.progressring',
-    '.mdl-spinner'
-  ];
+  var SPINNERS = ['.docspinner', '.spinnerContainer', '.spinner', '.progressring', '.mdl-spinner'];
 
   var MARKUP =
     '<div class="ves-mark">' +
@@ -134,8 +123,10 @@
       root.parentNode.removeChild(root);
     }
     root = null;
-    document.documentElement.className =
-      document.documentElement.className.replace(/\s*\bves-loading\b/g, '');
+    document.documentElement.className = document.documentElement.className.replace(
+      /\s*\bves-loading\b/g,
+      '',
+    );
   }
 
   function hide() {
