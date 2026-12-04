@@ -1,0 +1,41 @@
+/* =============================================================================
+   ves detail hero — a full screen backdrop behind the Emby item page.
+
+   Emby hides its own .itemBackdropContainer from 50em up, so on desktop the
+   detail page has no artwork at all. This module paints one layer behind the
+   page content: the poster, title and buttons keep their exact position and
+   simply sit on top of the image.
+
+   Everything is scoped under .itemView.ves-detail; the class is only added by
+   detail.js after the picture has actually loaded.
+   ========================================================================== */
+
+.itemView.ves-detail {
+  position: relative;
+  isolation: isolate;
+}
+
+.itemView.ves-detail::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: calc(100vh - var(--vh-header, 0px));
+  z-index: -1;
+  pointer-events: none;
+  background-image: var(--vd-bg, none);
+  background-position: center 18%;
+  background-size: cover;
+  background-repeat: no-repeat;
+  -webkit-mask-image: linear-gradient(to top, transparent 0%, #000 62%);
+  mask-image: linear-gradient(to top, transparent 0%, #000 62%);
+}
+
+/* Very short windows: keep the fade from eating the whole picture. */
+@media (max-height: 560px) {
+  .itemView.ves-detail::before {
+    -webkit-mask-image: linear-gradient(to top, transparent 0%, #000 80%);
+    mask-image: linear-gradient(to top, transparent 0%, #000 80%);
+  }
+}
