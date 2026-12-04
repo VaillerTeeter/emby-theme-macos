@@ -76,7 +76,8 @@
     root: null,
     wrap: null,
     layers: [],
-    anchorSel: ''
+    anchorSel: '',
+    lastGood: null
   };
 
   var observer = null;
@@ -220,10 +221,30 @@
     }
     state.timer = setTimeout(function () {
       if (!state.paused && state.items.length) {
-        show(state.itemIndex + 1);
+        advance(1);
       }
       schedule();
     }, INTERVAL);
+  }
+
+  /* Step inside the current library; at either end hop into the next one so
+     the hero keeps rotating across every library without a click. */
+  function advance(step) {
+    if (!state.items.length) {
+      return;
+    }
+    var n = state.itemIndex + step;
+    if (n >= 0 && n < state.items.length) {
+      show(n);
+      return;
+    }
+    if (state.views.length < 2) {
+      show(n);
+      return;
+    }
+    var dir = step > 0 ? 1 : -1;
+    var target = (state.libIndex + dir + state.views.length) % state.views.length;
+    selectLib(target, null, dir < 0);
   }
 
   function setMeta(item) {
@@ -296,7 +317,25 @@
     }
 
     markDots();
-    prefetch(state.items[(state.itemIndex + 1) % state.items.length]);
+    prefetchNext();
+  }
+
+  /* Warm the next frame: the following item, or the first item of the next
+     library once this one is exhausted. */
+  function prefetchNext() {
+    var nxt = state.itemIndex + 1;
+    if (nxt < state.items.length) {
+      prefetch(state.items[nxt]);
+      return;
+    }
+    if (state.views.length < 2) {
+      return;
+    }
+    var view = state.views[(state.libIndex + 1) % state.views.length];
+    var cached = view && state.cache[view.Id];
+    if (cached && cached.length) {
+      prefetch(cached[0]);
+    }
   }
 
   function renderDots() {
@@ -316,9 +355,19 @@
     }
   }
 
-  function setItems(items) {
+  function setItems(items, startIndex) {
     state.items = items || [];
-    state.itemIndex = 0;
+    var start = typeof startIndex === 'number' ? startIndex : 0;
+    if (start < 0) {
+      start = 0;
+    }
+    if (start > state.items.length - 1) {
+      start = state.items.length ? state.items.length - 1 : 0;
+    }
+    state.itemIndex = start;
+    if (state.items.length) {
+      state.lastGood = { lib: state.libIndex, items: state.items };
+    }
     if (!state.root) {
       return;
     }
@@ -344,7 +393,7 @@
     if (state.root && state.root.className) {
       state.root.className = '';
     }
-    show(0);
+    show(state.itemIndex);
     schedule();
   }
 
@@ -363,7 +412,7 @@
     }
   }
 
-  function selectLib(i, tries) {
+  function selectLib(i, tries, fromEnd) {
     if (!state.root || !state.views.length) {
       return;
     }
@@ -372,7 +421,7 @@
     var view = state.views[i];
     var cached = state.cache[view.Id];
     if (cached) {
-      setItems(cached);
+      setItems(cached, fromEnd ? cached.length - 1 : 0);
       return;
     }
     var a = api();
@@ -414,15 +463,20 @@
         for (var n = 1; n <= state.views.length; n++) {
           var cand = (i + n) % state.views.length;
           if (!tried[cand]) {
-            selectLib(cand, tried);
+            selectLib(cand, tried, fromEnd);
             return;
           }
+        }
+        /* Every library is empty: fall back to the last one that had items. */
+        if (state.lastGood && state.lastGood.lib !== i) {
+          selectLib(state.lastGood.lib, null, fromEnd);
+          return;
         }
         setItems([]);
         return;
       }
       state.cache[view.Id] = out;
-      setItems(out);
+      setItems(out, fromEnd ? out.length - 1 : 0);
     }).catch(function (e) {
       log('items failed', e && e.message);
       setItems([]);
@@ -526,10 +580,10 @@
       show(idx || 0);
       schedule();
     } else if (/(^|\s)vh-prev(\s|$)/.test(cls)) {
-      show(state.itemIndex - 1);
+      advance(-1);
       schedule();
     } else if (/(^|\s)vh-next(\s|$)/.test(cls)) {
-      show(state.itemIndex + 1);
+      advance(1);
       schedule();
     }
   }
@@ -539,10 +593,10 @@
       return;
     }
     if (ev.key === 'ArrowLeft') {
-      show(state.itemIndex - 1);
+      advance(-1);
       schedule();
     } else if (ev.key === 'ArrowRight') {
-      show(state.itemIndex + 1);
+      advance(1);
       schedule();
     }
   }
