@@ -20,13 +20,12 @@
   width: calc(100% - 24px);
   height: 62vh;
   min-height: 360px;
-  margin: 6px 12px 22px;
+  margin: calc(var(--vh-header, 0px) + 6px) 12px 22px;
   border-radius: var(--vh-radius);
   overflow: hidden;
   background: #0b0e13;
   color: var(--vh-text);
   isolation: isolate;
-  z-index: 1;
   cursor: pointer;
   -webkit-user-select: none;
   user-select: none;

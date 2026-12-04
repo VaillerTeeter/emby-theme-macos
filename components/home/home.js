@@ -62,116 +62,19 @@
     root: null,
     wrap: null,
     layers: [],
-    anchorSel: '',
-    lastError: '',
-    lastLog: ''
+    anchorSel: ''
   };
 
   var observer = null;
   var debounce = null;
   var warned = false;
 
-  /* Diagnostics: the panel shows for 12s on every load (temporary), stays
-     forever with ?ves=debug, and never shows with ?ves=nodebug. */
-  var DEBUG = 'auto';
-  var dbgEl = null;
-  var dbgTimer = null;
-
-  try {
-    if (/[?&]ves=nodebug(?:&|#|$)/.test(location.search)) {
-      DEBUG = false;
-    } else if (/[?&]ves=debug(?:&|#|$)/.test(location.search) ||
-      (window.localStorage && localStorage.getItem('ves_debug') === '1')) {
-      DEBUG = true;
-    }
-  } catch (e) {}
-
-  function cssState() {
-    try {
-      for (var i = 0; i < document.styleSheets.length; i++) {
-        var ss = document.styleSheets[i];
-        if (!ss.href || !/home\/home\.css/.test(ss.href)) {
-          continue;
-        }
-        var rules = ss.cssRules;
-        for (var j = 0; j < rules.length; j++) {
-          if (rules[j].selectorText === '#ves-home') {
-            return 'ok(' + rules.length + ')';
-          }
-        }
-        return 'loaded, no #ves-home rule';
-      }
-    } catch (e) {
-      return 'err ' + (e && e.name);
-    }
-    return 'missing';
-  }
-
-  function ensureDebug() {
-    if (!DEBUG || dbgEl || !document.body) {
-      return;
-    }
-    dbgEl = document.createElement('div');
-    dbgEl.id = 'ves-debug';
-    dbgEl.style.cssText = 'position:fixed;top:8px;left:8px;z-index:2147482999;' +
-      'max-width:72vw;padding:10px 12px;border-radius:10px;background:rgba(0,0,0,.88);' +
-      'border:1px solid #2ecc71;color:#8f8;font:13px/1.6 ui-monospace,Menlo,Consolas,monospace;' +
-      'white-space:pre-wrap;pointer-events:none';
-    document.body.appendChild(dbgEl);
-    dbgTimer = setInterval(updateDebug, 500);
-    updateDebug();
-    if (DEBUG === 'auto') {
-      setTimeout(function () {
-        if (dbgTimer) {
-          clearInterval(dbgTimer);
-          dbgTimer = null;
-        }
-        if (dbgEl && dbgEl.parentNode) {
-          dbgEl.parentNode.removeChild(dbgEl);
-        }
-        dbgEl = null;
-      }, 20000);
-    }
-  }
-
-  function updateDebug() {
-    if (!dbgEl) {
-      return;
-    }
-    var root = state.root;
-    var lines = ['轮播自检 (ves home)'];
-    lines.push('anchor : ' + (state.anchorSel || '-'));
-    lines.push('node   : ' + (root ? (root.isConnected ? 'connected' : 'detached') : 'none'));
-    if (root) {
-      var box = root.getBoundingClientRect();
-      var cs = getComputedStyle(root);
-      lines.push('rect   : top ' + Math.round(box.top) + '  h ' + Math.round(box.height) +
-        '  w ' + Math.round(box.width));
-      lines.push('style  : h=' + cs.height + ' disp=' + cs.display + ' pos=' + cs.position +
-        ' ovf=' + cs.overflow);
-      lines.push('parent : ' + (state.wrap && state.wrap.parentNode ?
-        String(state.wrap.parentNode.className) : '-'));
-      lines.push('siblings: ' + (state.wrap && state.wrap.parentNode ?
-        (state.wrap.parentNode.children.length - 1) : 0));
-    }
-    lines.push('sheet  : ' + cssState());
-    lines.push('views  : ' + state.views.length + '   items: ' + state.items.length +
-      '   idx: ' + state.itemIndex);
-    lines.push('item   : ' + (state.items[state.itemIndex] ?
-      state.items[state.itemIndex].Name : '-'));
-    lines.push('api    : ' + (window.ApiClient ? 'ok' : 'missing') +
-      (state.lastError ? '   err: ' + state.lastError : ''));
-    if (state.lastLog) {
-      lines.push('log    : ' + state.lastLog);
-    }
-    dbgEl.textContent = lines.join('\n');
-  }
+  /* ?ves=off kill switch is handled above; nothing else to configure here. */
 
   function log() {
     try {
       var args = ['[ves] home'].concat([].slice.call(arguments));
       console.log.apply(console, args);
-      state.lastLog = args.join(' ').replace('[ves] home ', '');
     } catch (e) {}
   }
 
@@ -497,7 +400,6 @@
       state.cache[view.Id] = out;
       setItems(out);
     }).catch(function (e) {
-      state.lastError = 'items: ' + (e && e.message ? e.message : e);
       log('items failed', e && e.message);
       setItems([]);
     });
@@ -549,7 +451,6 @@
       renderTabs();
       selectLib(0);
     }).catch(function (e) {
-      state.lastError = 'views: ' + (e && e.message ? e.message : e);
       log('load failed', e && e.message);
       unmount();
     });
@@ -638,6 +539,12 @@
     state.anchorSel = anchor.sel;
     state.layers = [qs('.vh-bd-a', root), qs('.vh-bd-b', root)];
 
+    /* Emby draws its header over the content, so keep the pills below it. */
+    var hdr = document.querySelector('.skinHeader') || document.querySelector('.header');
+    if (hdr && hdr.offsetHeight) {
+      root.style.setProperty('--vh-header', hdr.offsetHeight + 'px');
+    }
+
     root.addEventListener('click', onControlClick, false);
     root.addEventListener('click', onRootClick, false);
     root.addEventListener('mouseover', onRootOver, false);
@@ -705,7 +612,6 @@
   }
 
   function boot() {
-    ensureDebug();
     check();
     if (window.MutationObserver && document.body) {
       observer = new MutationObserver(queueCheck);
