@@ -27,6 +27,20 @@
   var FIELDS = 'Overview,Genres,ProductionYear,RunTimeTicks,CommunityRating,' +
     'OfficialRating,BackdropImageTags,ImageTags';
 
+  /* Only real titles belong in the hero: no seasons, folders or loose files. */
+  var ITEM_TYPES = 'Movie,Series';
+
+  /* Library views that never have usable hero art (boxsets, playlists). */
+  var SKIP_VIEWS = { boxsets: 1, playlists: 1 };
+
+  /* Unmatched files carry their on-disk name, e.g. "Some.Movie.2024.mkv". */
+  var FILE_EXT = /\.(mkv|mp4|m4v|avi|mov|wmv|flv|webm|rmvb|mpg|mpeg|ts|m2ts|iso|strm|divx|vob)$/i;
+
+  /* Library junk that Emby sometimes reports as a real title. */
+  var JUNK_NAME = new RegExp('^(?:第\\s*[0-9一二三四五六七八九十百]+\\s*[季部期]' +
+    '|season\\s*\\d*|series\\s*\\d+|s\\d{1,2}(?:e\\d+)?|specials?|extras?|featurettes?' +
+    '|幕后花絮|花絮|特典|预告|sample|scans?|ova|oad|sp)$', 'i');
+
   /* Anchors are resolved at runtime by findAnchor(); nothing to declare here. */
 
   var SKELETON =
@@ -151,6 +165,11 @@
     return '';
   }
 
+  function cleanName(item) {
+    var n = item && item.Name ? String(item.Name) : '';
+    return n.replace(FILE_EXT, '').replace(/\s+/g, ' ').trim();
+  }
+
   function minutes(item) {
     if (!item || !item.RunTimeTicks) {
       return '';
@@ -268,7 +287,7 @@
 
     var title = qs('.vh-title', state.root);
     if (title) {
-      title.textContent = item.Name || '';
+      title.textContent = cleanName(item);
     }
     setMeta(item);
     var overview = qs('.vh-overview', state.root);
@@ -367,6 +386,7 @@
       SortOrder: 'Descending',
       Limit: FETCH_LIMIT,
       Fields: FIELDS,
+      IncludeItemTypes: ITEM_TYPES,
       ImageTypeLimit: 2,
       EnableImageTypes: 'Backdrop,Primary'
     });
@@ -375,11 +395,15 @@
       var withBd = [];
       var withArt = [];
       for (var k = 0; k < items.length; k++) {
-        if (hasBackdrop(items[k]) && withBd.length < PER_LIB) {
-          withBd.push(items[k]);
+        var it = items[k];
+        if (!it || JUNK_NAME.test(cleanName(it))) {
+          continue;
         }
-        if (hasArt(items[k]) && withArt.length < PER_LIB) {
-          withArt.push(items[k]);
+        if (hasBackdrop(it) && withBd.length < PER_LIB) {
+          withBd.push(it);
+        }
+        if (hasArt(it) && withArt.length < PER_LIB) {
+          withArt.push(it);
         }
       }
       var out = withBd.length ? withBd : withArt;
@@ -438,9 +462,14 @@
       var views = (res && res.Items) || [];
       var keep = [];
       for (var i = 0; i < views.length; i++) {
-        if (views[i] && views[i].Id) {
-          keep.push(views[i]);
+        var v = views[i];
+        if (!v || !v.Id) {
+          continue;
         }
+        if (v.CollectionType && SKIP_VIEWS[v.CollectionType]) {
+          continue;
+        }
+        keep.push(v);
       }
       state.views = keep;
       if (!state.views.length) {
