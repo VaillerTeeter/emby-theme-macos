@@ -114,29 +114,6 @@ sudo ./install-theme-nginx.sh
 - Bash 3.2+ — 安装器（兼容 macOS 自带版本，无 bash 4 语法）
 - 原生 HTML / CSS / JS — 主题资源，无构建、无打包
 
-### CI / Lint 工具
-
-推送 `master` 或发起 PR 时由 [lint.yml](.github/workflows/lint.yml) 跑 19 项检查，逐项说明见 [ci-checks.md](.github/docs/ci/ci-checks.md)。
-
-- [markdownlint](https://github.com/DavidAnson/markdownlint) — Markdown
-- [yamllint](https://github.com/adrienverge/yamllint) — YAML（宽松 + 严格两套配置）
-- [jsonlint](https://github.com/prantlf/jsonlint) + [Prettier](https://prettier.io/) — JSON 语法与格式
-- [ESLint](https://eslint.org/) + [Prettier](https://prettier.io/) — JavaScript
-- [Stylelint](https://stylelint.io/) — CSS
-- [Biome](https://biomejs.dev/) — JS/CSS 统一检查
-- [ShellCheck](https://www.shellcheck.net/) + [shfmt](https://github.com/mvdan/sh) — Shell
-- [taplo](https://taplo.tamasfe.dev/) — TOML
-- [actionlint](https://github.com/rhysd/actionlint) — GitHub Actions 工作流
-- [editorconfig-checker](https://github.com/editorconfig-checker/editorconfig-checker) — 行尾 / 缩进 / 编码
-- [ls-lint](https://ls-lint.org/) — 文件命名
-- [cspell](https://cspell.org/) — 拼写
-- [Vale](https://vale.sh/) — 文档写作
-- [commitlint](https://commitlint.js.org/) — 提交信息
-- [Gitleaks](https://gitleaks.io/) — 密钥 / 凭据泄露
-- [Semgrep](https://semgrep.dev/) — SAST
-- [Trivy](https://trivy.dev/) — 依赖漏洞
-- [Checkov](https://www.checkov.io/) — IaC / secrets
-
 ### 作者
 
 - [GitHub Profile](https://github.com/VaillerTeeter)
