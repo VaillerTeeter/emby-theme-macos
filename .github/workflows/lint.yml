@@ -433,37 +433,6 @@ jobs:
         if: steps.check.outputs.found == 'true'
         run: ec
 
-  biome-lint:
-    name: Biome (JS/TS Unified Linter)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: Check for JS/TS files
-        id: check
-        run: |
-          COUNT=$(find . -name "*.js" -o -name "*.ts" -o -name "*.jsx" -o -name "*.tsx" \
-            | { grep -vc "node_modules\|dist\|build\|\.next\|\.nuxt" || true; })
-          echo "count=$COUNT" >> "$GITHUB_OUTPUT"
-
-      - name: Set up Node.js
-        if: steps.check.outputs.count != '0'
-        uses: actions/setup-node@v6
-        with:
-          node-version: "lts/*"
-
-      - name: Install biome
-        if: steps.check.outputs.count != '0'
-        run: npm install -g @biomejs/biome@1.9.4
-
-      - name: Run biome check
-        if: steps.check.outputs.count != '0'
-        run: |
-          biome check \
-            --config-path .lintrc/frontend/biome.json \
-            --diagnostic-level=warn \
-            .
-
   vale-lint:
     name: Vale (Documentation Quality)
     runs-on: ubuntu-latest
@@ -676,7 +645,6 @@ jobs:
       - sast-scan
       - dependency-scan
       - editorconfig-lint
-      - biome-lint
       - vale-lint
       - commitlint-lint
       - checkov-lint

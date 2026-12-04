@@ -7,7 +7,7 @@
 - **触发**：`push` 到 `master`、向 `master` 发起的 `pull_request`
 - **并发**：同一分支或 PR 只保留最新一次运行（`cancel-in-progress: true`）
 - **权限**：全局 `contents: read`；`sast-scan` 额外需要 `security-events: write`
-- **闸门**：`all-checks` 是唯一建议设为必须通过的状态检查。它 `needs` 全部 19 个 job，任意一个 `failure` 或 `cancelled` 即失败；被跳过的 job 视为通过
+- **闸门**：`all-checks` 是唯一建议设为必须通过的状态检查。它 `needs` 全部 18 个 job，任意一个 `failure` 或 `cancelled` 即失败；被跳过的 job 视为通过
 
 ## 检查矩阵
 
@@ -25,7 +25,6 @@
 | `editorconfig-lint` | editorconfig-checker | 全仓库 | 没有 `.editorconfig` 时跳过 | 根 [.editorconfig](../../../.editorconfig) |
 | `ls-lint` | ls-lint 2.3.1 | 全仓库文件名 | 不跳过 | [.ls-lint.yml](../../../.lintrc/general/.ls-lint.yml) |
 | `cspell-lint` | cspell 8.17.1 | `**`（排除 `.lintrc/**`） | 不跳过 | [cspell.json](../../../.lintrc/general/cspell.json) |
-| `biome-lint` | Biome 1.9.4 | `*.js` `*.ts` `*.jsx` `*.tsx` | 计数为 0 时跳过 | [biome.json](../../../.lintrc/frontend/biome.json) |
 | `vale-lint` | Vale 3.9.4 | `*.md` `*.rst` `*.adoc` `*.txt` | 计数为 0 时跳过 | [vale.ini](../../../.lintrc/docs/vale.ini) |
 | `commitlint-lint` | commitlint 19.6.0 | PR 内的提交信息 | 非 PR 事件时跳过 | [.commitlintrc.cjs](../../../.lintrc/git/.commitlintrc.cjs) |
 | `checkov-lint` | Checkov 3.2.346 | IaC 类文件 | 计数为 0 时跳过 | [checkov.yaml](../../../.lintrc/infrastructure/checkov.yaml) |
@@ -98,10 +97,6 @@ Node 22。安装 `eslint@8` 与 7 个插件（import、unicorn、sonarjs、secur
 
 `cspell 8.17.1`，命令为 `cspell lint --config .lintrc/general/cspell.json --gitignore --exclude ".lintrc/**" "**"`。`words` 列表当前为空，`flagWords` 保留常见拼写错误；`minWordLength: 4`，单次最多报 50 条。
 
-### biome-lint
-
-`@biomejs/biome@1.9.4`，`biome check --config-path .lintrc/frontend/biome.json --diagnostic-level=warn .`。触发条件是仓库中存在 `.js` / `.ts` / `.jsx` / `.tsx`。
-
 ### vale-lint
 
 `vale 3.9.4`，先 `vale sync` 拉取配置里声明的包（Microsoft、Google、write-good、proselint），再对 `*.md` / `*.rst` / `*.adoc` / `*.txt` 运行，`MinAlertLevel = suggestion`。
@@ -148,7 +143,7 @@ p/xss
 
 ### all-checks
 
-`if: always()`，把 `needs.*.result` 序列化后检查是否含 `"failure"` 或 `"cancelled"`。它是唯一需要配置为必需的状态检查，其余 19 个 job 的状态变化不需要单独维护。
+`if: always()`，把 `needs.*.result` 序列化后检查是否含 `"failure"` 或 `"cancelled"`。它是唯一需要配置为必需的状态检查，其余 18 个 job 的状态变化不需要单独维护。
 
 ## 本地复现
 
@@ -168,7 +163,6 @@ shfmt -d -i 2 -ci -sr install-theme-nginx.sh
 npx prettier --config .lintrc/frontend/prettier/.prettierrc --check "components/**/*.js"
 npx eslint --max-warnings 0 --config .lintrc/frontend/javascript/.eslintrc-js.json "components/**/*.js"
 npx stylelint --config .lintrc/frontend/css-styles/.stylelintrc.json "components/**/*.css"
-npx biome check --config-path .lintrc/frontend/biome.json --diagnostic-level=warn .
 
 # TOML
 taplo check --config .lintrc/data-formats/toml/taplo.toml .lintrc/**/*.toml
