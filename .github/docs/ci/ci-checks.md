@@ -140,6 +140,8 @@ p/xss
 
 以 `--error` 运行：命中即失败。
 
+`.semgrepignore` 把 `.github/` 排除在扫描范围之外：本仓库的 workflow 按模板使用主版本标签（`actions/checkout@v7` 这类），没有钉到 commit SHA，供应链类规则（SHA 固定、dependabot 冷却期、`curl | sh`）因此不纳入门禁。JS / Shell / 配置文件照常扫描。
+
 ### dependency-scan
 
 `trivy fs`（脚本安装最新版），`--vuln-type library --severity CRITICAL,HIGH,MEDIUM --exit-code 1`，忽略清单 `.lintrc/security/.trivyignore`（当前为空模板）。

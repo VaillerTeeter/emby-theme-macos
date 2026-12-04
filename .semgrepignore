@@ -1,0 +1,18 @@
+# Semgrep ignore list (replaces the built-in defaults, so they are repeated here)
+
+# Built-in defaults
+.git/
+.semgrep/
+node_modules/
+vendor/
+dist/
+build/
+coverage/
+*.min.js
+*.min.css
+*.lock
+
+# This repository pins GitHub Actions to major tags on purpose (template-derived
+# workflows). The supply-chain rules for .github/ (SHA pinning, dependabot
+# cooldown, curl|sh installs) are therefore not part of the gate.
+.github/
